@@ -26,7 +26,7 @@ export async function GET() {
     },
   });
 
-  const result = friends.map((friend) => ({
+  const result = friends.map((friend: any) => ({
     id: friend.id,
     status: friend.status,
     otherUser: friend.user,
