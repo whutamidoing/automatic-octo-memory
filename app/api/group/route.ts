@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/app/lib/db";
-import { Group } from "@prisma/client";
 
 export async function POST(req: NextRequest) {
   try {
