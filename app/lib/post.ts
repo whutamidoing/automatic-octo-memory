@@ -1,11 +1,11 @@
 import { useAuth } from "@clerk/nextjs";
-const api = process.env.EXPO_PUBLIC_API_URL!;
+const api = process.env.NEXT_PUBLIC_API_URL!;
 
 export async function getPosts(token: any) {
   // if (api === undefined) {
   //   throw new Error("API URL is not defined");
   // }
-  const res = await fetch("/api/post", {
+  const res = await fetch(api + "/post", {
     method: "GET",
     headers: {
       "Content-Type": "application/json",
@@ -23,7 +23,7 @@ export async function getPost(id: string, token: any) {
   // if (api === undefined) {
   //   throw new Error("API URL is not defined");
   // }
-  const res = await fetch(`/api/post/${id}`, {
+  const res = await fetch(api + `/post/${id}`, {
     method: "GET",
     headers: {
       "Content-Type": "application/json",
@@ -40,7 +40,7 @@ export async function getPost(id: string, token: any) {
   return res.json();
 }
 export async function getPostsByAuthor(id: string, token: any) {
-  const res = await fetch(`/api/post?authorId=${id}`, {
+  const res = await fetch(api + `/post?authorId=${id}`, {
     method: "GET",
     headers: {
       "Content-Type": "application/json",
@@ -73,7 +73,7 @@ export async function postPost(
     console.log("Posting Post");
     console.log("POST PAYLOAD:", request);
 
-    const res = await fetch("/api/post", {
+    const res = await fetch(api + "/api/post", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -95,7 +95,7 @@ export async function deletePost(id: number, token: any) {
   try {
     console.log("Deleting Post");
 
-    const res = await fetch(`/api/post/${id}`, {
+    const res = await fetch(api + `/post/${id}`, {
       method: "DELETE",
       headers: {
         "Content-Type": "application/json",
@@ -138,7 +138,7 @@ export async function patchPost(
     }
     console.log("Editing Post");
     console.log("PATCH PAYLOAD:", request);
-    const res = await fetch(`/api/post/${id}`, {
+    const res = await fetch(api + `/post/${id}`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
@@ -170,7 +170,7 @@ export async function likePost(
     console.log("Liking Post");
     console.log("LIKE PAYLOAD:", request);
 
-    const res = await fetch(`/api/post/${id}/likes`, {
+    const res = await fetch(api + `/post/${id}/likes`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
