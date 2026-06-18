@@ -108,7 +108,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Reshape response
-  const result = groups.map((group) => ({
+  const result = groups.map((group: any) => ({
     ...group,
     populationCount: group._count.groupMembers,
     isFollowed: group.groupMembers.length > 0,

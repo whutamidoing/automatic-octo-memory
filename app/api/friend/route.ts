@@ -96,7 +96,7 @@ export async function GET() {
       },
     });
 
-    const result = friends.map((friend) => {
+    const result = friends.map((friend: any) => {
       const otherUser =
         friend.userId === userId ? friend.receiver : friend.user;
 
