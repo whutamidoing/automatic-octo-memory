@@ -4,6 +4,7 @@
   --bg: #ffffff;
   --bg-alt: #bdd8f4;
   --theme: #5fadff;
+  --neutral: #f3f4f6;
   --fg: #0f0f0f;
   --muted: #6b7280;
   --primary: #3b82f6;
@@ -12,6 +13,7 @@
 .dark {
   --bg: #000000;
   --bg-alt: #161027;
+  --neutral: #1f1f1f;
   --theme: #231540;
   --fg: #ffffff;
   --muted: #9ca3af;
@@ -25,6 +27,7 @@
   --color-foreground: var(--fg);
   --color-muted: var(--muted);
   --color-primary: var(--primary);
+  --color-neutral: var(--neutral);
 }
 /* @media (prefers-color-scheme: dark) {
   :root {

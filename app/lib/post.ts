@@ -2,6 +2,7 @@ import { useAuth } from "@clerk/nextjs";
 const api = process.env.NEXT_PUBLIC_API_URL!;
 
 export async function getPosts(token: any) {
+  console.log("fetching post");
   const res = await fetch(
     "https://probable-guacamole-alpha.vercel.app/api/post",
     {
