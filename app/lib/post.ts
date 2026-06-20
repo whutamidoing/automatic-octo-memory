@@ -73,14 +73,17 @@ export async function postPost(
     console.log("Posting Post");
     console.log("POST PAYLOAD:", request);
 
-    const res = await fetch(api + "/api/post", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+    const res = await fetch(
+      "https://probable-guacamole-alpha.vercel.app/api/post",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(request),
       },
-      body: JSON.stringify(request),
-    });
+    );
 
     const data = await res.json();
 
