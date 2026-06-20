@@ -2,18 +2,17 @@ import { useAuth } from "@clerk/nextjs";
 const api = process.env.NEXT_PUBLIC_API_URL!;
 
 export async function getPosts(token: any) {
-  // if (api === undefined) {
-  //   throw new Error("API URL is not defined");
-  // }
-  const res = await fetch(api + "/post", {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await fetch(
+    "https://probable-guacamole-alpha.vercel.app/api/post",
+    {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
   if (!res.ok) {
-    throw new Error("Failed to fetch posts");
+    throw new Error("Failed to fetch posts /api/post");
   }
 
   return res.json();

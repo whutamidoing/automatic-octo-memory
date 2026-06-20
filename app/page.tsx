@@ -12,15 +12,22 @@ export default function Home() {
   const { userId, signOut, getToken } = useAuth();
 
   const fetchPosts = async () => {
-    const token = await getToken();
-    const userFeed = await getPosts(token);
-    setFeed(userFeed);
+    try {
+      const token = await getToken();
+
+      const userFeed = await getPosts(token);
+
+      setFeed(userFeed);
+    } catch (err) {
+      console.error("FETCH POSTS ERROR:", err);
+    }
   };
 
   useEffect(
     useCallback(() => {
       fetchPosts();
     }, []),
+    [],
   );
 
   if (!userId) {
@@ -32,37 +39,18 @@ export default function Home() {
       </div>
     );
   }
-  const post: Post = {
-    id: 1,
-    title: "Hello World",
-    content: "This is a sample post.",
-    authorId: userId,
-    author: {
-      userName: "string",
-      profileImg: "string",
-    },
-    subject: "string",
-    createdAt: new Date(),
-    groupId: null,
-    status: "published",
-    userId: userId,
-    images: [],
-    tags: [],
-    likesCount: 0,
-    isLiked: false,
-  };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-between p-24">
-      <div>
-        {/* <PostCard post={post} /> */}
+    <div className="flex min-h-screen flex-col items-center p-24">
+      <div className="flex gap-4 flex-col">
         {feed.map((post: Post) => (
           <PostCard key={post.id} post={post} />
         ))}
       </div>
+      <br />
       <div className="flex gap-4">
         <button
-          className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
+          className="bg-primary hover:brightness-80 text-white font-bold py-2 px-4 rounded"
           onClick={() => {
             signOut();
           }}
@@ -70,10 +58,16 @@ export default function Home() {
           Logout
         </button>
         <button
-          className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
+          className="bg-primary hover:brightness-80 text-white font-bold py-2 px-4 rounded"
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
         >
           Toggle Theme: {theme === "dark" ? "Light" : "Dark"}
+        </button>
+        <button
+          className="bg-primary hover:brightness-80 text-white font-bold py-2 px-4 rounded"
+          onClick={() => fetchPosts()}
+        >
+          Fetch
         </button>
       </div>
     </div>
