@@ -10,12 +10,11 @@ import { getUser } from "./lib/user";
 import User from "./types/user";
 import { useUser } from "@clerk/nextjs";
 
-function Form() {
+function Form({ onCreate }: { onCreate: () => Promise<void> }) {
   const [draftContent, setDraftContent] = useState("");
   const [tagInput, setTagInput] = useState("");
   const [draftTags, setDraftTags] = useState<string[]>([]);
-  const [imageInput, setImageInput] = useState<any>("");
-  const [draftImages, setDraftImages] = useState<any[]>([]);
+  const [draftImages, setDraftImages] = useState<File[]>([]);
 
   const { user, isLoaded } = useUser();
 
@@ -62,30 +61,31 @@ function Form() {
         },
         token,
       );
+      onCreate();
     } catch (err: any) {
       console.log(err);
     }
   };
 
   return (
-    <form className="max-w-sm mx-auto space-y-4">
+    <form className="space-y-4 w-full">
       <div>
         <label className="block mb-2.5 text-sm font-medium text-heading">
           Content
         </label>
         <textarea
           id="form-content"
-          className="bg-neutral border rounded-xl text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full px-3.5 py-3 shadow-xs placeholder:text-body scrollbar-thin scrollbar-thumb-neutral scrollbar-track-transparent"
+          className="bg-neutral border text-heading text-sm rounded-2xl focus:ring-brand focus:border-brand block w-full px-3.5 py-3 shadow-xs placeholder:text-body scrollbar-thin scrollbar-thumb-neutral scrollbar-track-transparent"
           placeholder=""
           value={draftContent}
           onChange={(e) => setDraftContent(e.target.value)}
         />
       </div>
-      <div>
+      <div className="flex flex-col">
         <label className="block mb-2.5 text-sm font-medium text-heading">
           Add Tags
         </label>
-        <div className="flex gap-2 flex-wrap mb-3">
+        <div className="flex flex-row gap-2 flex-wrap mb-3">
           {draftTags.map((tag, index) => (
             <div
               key={tag}
@@ -100,14 +100,16 @@ function Form() {
             </div>
           ))}
         </div>
-        <input
-          type="text"
-          id="visitors"
-          className="bg-neutral border rounded-full text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full px-3 py-2.5 shadow-xs placeholder:text-body mb-3"
-          placeholder=""
-          value={tagInput}
-          onChange={(e) => setTagInput(e.target.value)}
-        />
+        <div className="self-start">
+          <input
+            type="text"
+            id="visitors"
+            className="bg-neutral border self-start rounded-full text-heading text-xs focus:ring-brand focus:border-brand block px-2 py-1.5 shadow-xs placeholder:text-body mb-3"
+            placeholder=""
+            value={tagInput}
+            onChange={(e) => setTagInput(e.target.value)}
+          />
+        </div>
         <button
           type="button"
           className="bg-neutral hover:brightness-80 text-xs py-1 px-3.5 ml-2 rounded mb-5"
@@ -120,54 +122,84 @@ function Form() {
         >
           Add Tag
         </button>
-        <div>
-          <label className="block mb-2.5 text-sm font-medium text-heading">
-            Add Images
-          </label>
-          <div className="flex gap-2 flex-wrap mb-3">
-            {draftImages.map((image, index) => (
+      </div>
+      <div>
+        <label className="block mb-2.5 text-sm font-medium text-heading">
+          Add Images
+        </label>
+        <div className="flex gap-2 flex-wrap mb-3">
+          {draftImages.map((image, index) => (
+            <div
+              className="cursor-pointer"
+              key={index}
+              onClick={() => {
+                const newImages = [...draftImages];
+                newImages.splice(index, 1);
+                setDraftImages(newImages);
+              }}
+            >
               <img
-                key={index}
                 src={URL.createObjectURL(image)}
                 alt={`Draft ${index}`}
                 className="w-32 h-32 object-cover rounded-2xl"
               />
-            ))}
-          </div>
-          <input
-            type="file"
-            id="visitors"
-            className="bg-neutral border rounded-full text-heading text-sm rounded-base focus:ring-brand focus:border-brand block w-full px-3 py-2.5 shadow-xs placeholder:text-body mb-3"
-            placeholder=""
-            onChange={(e) => setImageInput(e.target.files?.[0] || null)}
-          />
-          <button
-            type="button"
-            className="bg-neutral hover:brightness-80 text-xs py-1 px-3.5 ml-2 rounded mb-5"
-            onClick={() => {
-              if (imageInput) {
-                setDraftImages([...draftImages, imageInput]);
-                setImageInput(null);
-              }
-            }}
-          >
-            Add Image
-          </button>
+            </div>
+          ))}
         </div>
-        <div>
-          <button
-            type="button"
-            className="bg-neutral hover:brightness-80 text-sm py-1 px-3.5 ml-2 rounded w-full"
-            onClick={() => {
-              createPost();
-              setDraftContent("");
-              setDraftTags([]);
-              setDraftImages([]);
-            }}
-          >
-            Submit
-          </button>
+        <div className="flex items-center justify-center w-full">
+          <label className="flex flex-col items-center justify-center w-full h-64 bg-neutral border border-primary border-dashed rounded-2xl cursor-pointer hover:bg-neutral-tertiary-medium">
+            <div className="flex flex-col items-center justify-center text-muted pt-5 pb-6">
+              <svg
+                className="w-8 h-8 mb-4"
+                aria-hidden="true"
+                xmlns="http://www.w3.org/2000/svg"
+                width="24"
+                height="24"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M15 17h3a3 3 0 0 0 0-6h-.025a5.56 5.56 0 0 0 .025-.5A5.5 5.5 0 0 0 7.207 9.021C7.137 9.017 7.071 9 7 9a4 4 0 1 0 0 8h2.167M12 19v-9m0 0-2 2m2-2 2 2"
+                />
+              </svg>
+              <p className="mb-2 text-sm">
+                <span className="font-semibold">Click to upload</span> or drag
+                and drop
+              </p>
+              <p className="text-xs">SVG, PNG, JPG or GIF (MAX. 800x400px)</p>
+            </div>
+            <input
+              id="dropzone-file"
+              type="file"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+
+                setDraftImages((prev) => [...prev, file]);
+              }}
+            />
+          </label>
         </div>
+      </div>
+      <br />
+      <div>
+        <button
+          type="button"
+          className="bg-neutral hover:brightness-80 text-sm py-1 px-3.5 ml-2 rounded w-full"
+          onClick={() => {
+            createPost();
+            setDraftContent("");
+            setDraftTags([]);
+            setDraftImages([]);
+          }}
+        >
+          Submit
+        </button>
       </div>
     </form>
   );
@@ -206,8 +238,8 @@ export default function Home() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center p-24">
-      <Form />
+    <div className="flex  min-h-screen flex-col items-center p-24">
+      <Form onCreate={fetchPosts} />
       <br />
       <h1 className="text-2xl font-bold mb-6">Post Feed</h1>
       <div className="flex gap-4 flex-col">
