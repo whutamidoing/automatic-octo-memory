@@ -4,13 +4,156 @@ import { useAuth, getToken } from "@clerk/nextjs";
 import { useTheme } from "next-themes";
 import PostCard from "./components/PostCard";
 import Post from "@/app/types/post";
-import { getPosts, postPost } from "@/app/lib/post";
+import { getPosts, postPost, deletePost } from "@/app/lib/post";
 import { uploadImage } from "./util/storage";
 import { getUser } from "./lib/user";
 import User from "./types/user";
 import { useUser } from "@clerk/nextjs";
+import { createGroup } from "./lib/group";
 
-function Form({ onCreate }: { onCreate: () => Promise<void> }) {
+function GroupForm({ onCreate }: { onCreate: () => Promise<void> }) {
+  const [draftGroupName, setGroupName] = useState<string>("");
+  const [draftDescription, setDescription] = useState<string>("");
+  const [draftImage, setImage] = useState<File | null>(null);
+  const [draftBanner, setBanner] = useState<File | null>(null);
+
+  const handleCreateGroup = async () => {
+    try {
+      if (!draftDescription || !draftImage || !draftBanner) return;
+      const token = await getToken();
+
+      const uploadedImage = await uploadImage({
+        file: draftImage,
+        bucket: "pancit-canton-sns",
+        path: `group/${draftGroupName}/group-image.jpg`,
+      });
+
+      if (!uploadedImage) throw new Error("Image Upload failed");
+
+      const uploadedBanner = await uploadImage({
+        file: draftImage,
+        bucket: "pancit-canton-sns",
+        path: `group/${draftGroupName}/banner.jpg`,
+      });
+
+      if (!uploadedBanner) throw new Error("Banner Upload failed");
+      await createGroup(
+        {
+          groupName: draftGroupName,
+          description: draftDescription,
+          groupImg: uploadedImage,
+          bannerImg: uploadedBanner,
+        },
+        token,
+      );
+      onCreate();
+    } catch (err: any) {
+      console.log(err);
+    }
+  };
+
+  return (
+    <form className="space-y-4 w-full">
+      <div className="flex flex-col">
+        <label className="block mb-2.5 font-bold text-heading">
+          Group Name
+        </label>
+        <input
+          type="text"
+          id="visitors"
+          className="bg-neutral border self-start rounded-full text-heading text-xs focus:ring-brand focus:border-brand block px-2 py-1.5 shadow-xs placeholder:text-body mb-3"
+          placeholder=""
+          value={draftGroupName}
+          onChange={(e) => setGroupName(e.target.value)}
+        />
+      </div>
+      <div>
+        <label className="block mb-2.5 font-bold text-heading">
+          Description
+        </label>
+        <textarea
+          id="form-content"
+          className="bg-neutral border text-heading text-sm rounded-2xl focus:ring-brand focus:border-brand block w-full px-3.5 py-3 shadow-xs placeholder:text-body scrollbar-thin scrollbar-thumb-neutral scrollbar-track-transparent"
+          placeholder=""
+          value={draftDescription}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+      </div>
+      <div>
+        <label className="block mb-2.5 font-bold text-heading">
+          Group Image
+        </label>
+        <div className="flex gap-2 flex-wrap mb-3">
+          <div className="cursor-pointer" onClick={() => setImage(null)}>
+            {draftImage && (
+              <img
+                src={URL.createObjectURL(draftImage)}
+                alt="group image"
+                className="w-32 h-32 object-cover rounded-2xl"
+              />
+            )}
+          </div>
+        </div>
+        <input
+          id="file"
+          type="file"
+          className="text-xs"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+
+            setImage(file);
+          }}
+        />
+      </div>
+      <div>
+        <label className="block mb-2.5 font-bold text-heading">
+          Group Banner
+        </label>
+        <div className="flex gap-2 flex-wrap mb-3">
+          <div className="cursor-pointer" onClick={() => setImage(null)}>
+            {draftBanner && (
+              <img
+                src={URL.createObjectURL(draftBanner)}
+                alt="group image"
+                className="w-32 h-32 object-cover rounded-2xl"
+              />
+            )}
+          </div>
+        </div>
+        <input
+          id="file"
+          type="file"
+          className="text-xs"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+
+            setBanner(file);
+          }}
+        />
+      </div>
+      <br />
+      <div>
+        <button
+          type="button"
+          className="bg-neutral hover:brightness-80 text-sm py-1 px-3.5 ml-2 rounded w-full"
+          onClick={() => {
+            handleCreateGroup();
+            setGroupName("");
+            setDescription("");
+            setImage(null);
+            setBanner(null);
+          }}
+        >
+          Submit
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function PostForm({ onCreate }: { onCreate: () => Promise<void> }) {
   const [draftContent, setDraftContent] = useState("");
   const [tagInput, setTagInput] = useState("");
   const [draftTags, setDraftTags] = useState<string[]>([]);
@@ -70,9 +213,7 @@ function Form({ onCreate }: { onCreate: () => Promise<void> }) {
   return (
     <form className="space-y-4 w-full">
       <div>
-        <label className="block mb-2.5 text-sm font-medium text-heading">
-          Content
-        </label>
+        <label className="block mb-2.5 font-bold text-heading">Content</label>
         <textarea
           id="form-content"
           className="bg-neutral border text-heading text-sm rounded-2xl focus:ring-brand focus:border-brand block w-full px-3.5 py-3 shadow-xs placeholder:text-body scrollbar-thin scrollbar-thumb-neutral scrollbar-track-transparent"
@@ -82,9 +223,7 @@ function Form({ onCreate }: { onCreate: () => Promise<void> }) {
         />
       </div>
       <div className="flex flex-col">
-        <label className="block mb-2.5 text-sm font-medium text-heading">
-          Add Tags
-        </label>
+        <label className="block mb-2.5 font-bold text-heading">Add Tags</label>
         <div className="flex flex-row gap-2 flex-wrap mb-3">
           {draftTags.map((tag, index) => (
             <div
@@ -100,19 +239,17 @@ function Form({ onCreate }: { onCreate: () => Promise<void> }) {
             </div>
           ))}
         </div>
-        <div className="self-start">
-          <input
-            type="text"
-            id="visitors"
-            className="bg-neutral border self-start rounded-full text-heading text-xs focus:ring-brand focus:border-brand block px-2 py-1.5 shadow-xs placeholder:text-body mb-3"
-            placeholder=""
-            value={tagInput}
-            onChange={(e) => setTagInput(e.target.value)}
-          />
-        </div>
+        <input
+          type="text"
+          id="visitors"
+          className="bg-neutral border self-start rounded-full text-heading text-xs focus:ring-brand focus:border-brand block px-2 py-1.5 shadow-xs placeholder:text-body mb-3"
+          placeholder=""
+          value={tagInput}
+          onChange={(e) => setTagInput(e.target.value)}
+        />
         <button
           type="button"
-          className="bg-neutral hover:brightness-80 text-xs py-1 px-3.5 ml-2 rounded mb-5"
+          className="bg-neutral hover:brightness-80 text-xs py-1 px-3.5 rounded mb-5 self-start"
           onClick={() => {
             if (tagInput.trim() !== "") {
               setDraftTags([...draftTags, tagInput.trim()]);
@@ -124,7 +261,7 @@ function Form({ onCreate }: { onCreate: () => Promise<void> }) {
         </button>
       </div>
       <div>
-        <label className="block mb-2.5 text-sm font-medium text-heading">
+        <label className="block mb-2.5 font-bold text-heading">
           Add Images
         </label>
         <div className="flex gap-2 flex-wrap mb-3">
@@ -218,7 +355,17 @@ export default function Home() {
 
       setFeed(userFeed);
     } catch (err) {
-      console.error("FETCH POSTS ERROR:", err);
+      console.error("FETCH POSTS ERROR: ", err);
+    }
+  };
+  const handleDelete = async (id: number) => {
+    try {
+      const token = await getToken();
+      await deletePost(id, token);
+
+      fetchPosts();
+    } catch (err) {
+      console.error("DELETE POSTS ERROR: ", err);
     }
   };
 
@@ -239,12 +386,20 @@ export default function Home() {
 
   return (
     <div className="flex  min-h-screen flex-col items-center p-24">
-      <Form onCreate={fetchPosts} />
+      <PostForm onCreate={fetchPosts} />
       <br />
       <h1 className="text-2xl font-bold mb-6">Post Feed</h1>
       <div className="flex gap-4 flex-col">
         {feed.map((post: Post) => (
-          <PostCard key={post.id} post={post} />
+          <div
+            key={post.id}
+            onClick={() => {
+              handleDelete(post.id);
+            }}
+            className="cursor-pointer"
+          >
+            <PostCard post={post} />
+          </div>
         ))}
       </div>
       <br />
@@ -269,6 +424,12 @@ export default function Home() {
         >
           Fetch
         </button>
+      </div>
+      <br />
+      <div>
+        <h1 className="font-bold">Groups</h1>
+        <br />
+        <GroupForm onCreate={fetchPosts} />
       </div>
     </div>
   );
