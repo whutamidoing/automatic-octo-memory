@@ -168,9 +168,71 @@ function CommentSection({ post }: { post: Post }) {
   }
 
   return (
-    <div className="max-w-md rounded-4xl overflow-hidden shadow-lg p-6 bg-themed">
-      <h1 className="text-2xl font-bold">{post.title}</h1>
-      <p className="mt-2 text-muted">{post.content}</p>
+    <div className="flex flex-col gap-3 pt-1">
+      {/* Input */}
+      <div className="flex gap-2 items-start">
+        <div
+          className="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-medium mt-1"
+          style={{ background: "color-mix(in srgb, var(--primary) 15%, transparent)", color: "var(--primary)" }}
+        >
+          Y
+        </div>
+        <div className="flex-1 relative">
+          <textarea
+            ref={inputRef}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitComment(); } }}
+            placeholder="Write a comment…"
+            rows={1}
+            className="w-full px-3 py-2 text-sm rounded-xl resize-none focus:outline-none transition-colors pr-10"
+            style={{
+              background: "var(--bg-subtle)",
+              border: "1px solid var(--border)",
+              color: "var(--fg)",
+              minHeight: 38,
+            }}
+          />
+          {text.trim() && (
+            <button
+              onClick={submitComment}
+              disabled={submitting}
+              className="absolute right-2 top-1.5 p-1 rounded-lg transition-opacity disabled:opacity-50"
+              style={{ color: "var(--primary)" }}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
+                <path d="M3.478 2.405a.75.75 0 0 0-.926.94l2.432 7.905H13.5a.75.75 0 0 1 0 1.5H4.984l-2.432 7.905a.75.75 0 0 0 .926.94 60.519 60.519 0 0 0 18.445-8.986.75.75 0 0 0 0-1.218A60.517 60.517 0 0 0 3.478 2.405Z" />
+              </svg>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Comments list */}
+      {loading ? (
+        <div className="flex flex-col gap-2 pl-9">
+          {[...Array(2)].map((_, i) => (
+            <div key={i} className="h-10 rounded-xl animate-pulse" style={{ background: "var(--bg-subtle)" }} />
+          ))}
+        </div>
+      ) : comments.length === 0 ? (
+        <p className="text-xs pl-9" style={{ color: "var(--fg-muted)" }}>No comments yet. Be the first!</p>
+      ) : (
+        <div className="flex flex-col gap-2.5 pl-9">
+          {comments.map((c) => (
+            <div key={c.id} className="flex gap-2 items-start">
+              <Avatar userName={c.commenter.userName} profileImg={c.commenter.profileImg} size="sm" />
+              <div className="flex-1 min-w-0">
+                <div className="px-3 py-2 rounded-xl text-sm" style={{ background: "var(--bg-subtle)" }}>
+                  <span className="font-medium text-xs" style={{ color: "var(--fg)" }}>{c.commenter.userName} </span>
+                  <span style={{ color: "var(--fg)" }}>{c.content}</span>
+                </div>
+                <p className="text-xs mt-0.5 pl-1" style={{ color: "var(--fg-muted)" }}>{timeAgo(c.createdAt)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
