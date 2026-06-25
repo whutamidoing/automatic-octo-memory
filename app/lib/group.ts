@@ -13,13 +13,16 @@ export async function getGroups(token: any) {
   //   throw new Error("API URL is not defined");
   // }
   console.log("getting groups");
-  const res = await fetch("/api/group", {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await fetch(
+    "https://probable-guacamole-alpha.vercel.app/api/group",
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
   if (!res.ok) {
     throw new Error("Failed to fetch groups");
   }
@@ -32,13 +35,16 @@ export async function getGroup(id: string, token: any) {
   //   throw new Error("API URL is not defined");
   // }
   console.log("Getting Group: ", id);
-  const res = await fetch(`/api/group/${id}`, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await fetch(
+    `https://probable-guacamole-alpha.vercel.app/api/group/${id}`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
   if (!res.ok) {
     if (res.status === 404) {
       throw new Error("Group not found");
@@ -49,13 +55,16 @@ export async function getGroup(id: string, token: any) {
   return res.json();
 }
 export async function getUserMemberships(id: string, token: any) {
-  const res = await fetch(`/api/group?memberId=${id}`, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await fetch(
+    `https://probable-guacamole-alpha.vercel.app/api/group/?memberId=${id}`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
   if (!res.ok) {
     if (res.status === 404) {
       throw new Error("Group not found");
@@ -79,14 +88,17 @@ export async function createGroup(
     console.log("Creating Group");
     console.log("GROUP PAYLOAD:", request);
 
-    const res = await fetch("/api/group", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+    const res = await fetch(
+      "https://probable-guacamole-alpha.vercel.app/api/group",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(request),
       },
-      body: JSON.stringify(request),
-    });
+    );
 
     const data = await res.json();
 
@@ -121,14 +133,17 @@ export async function patchGroup(
     ) {
       throw new Error("bad request");
     }
-    const res = await fetch(`/api/group/${id}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+    const res = await fetch(
+      `https://probable-guacamole-alpha.vercel.app/api/group/${id}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(request),
       },
-      body: JSON.stringify(request),
-    });
+    );
     if (!res.ok) {
       if (res.status === 404) {
         throw new Error("Group not found");
@@ -152,14 +167,17 @@ export async function followGroup(
   try {
     console.log("FOLLOW PAYLOAD:", request);
 
-    const res = await fetch(`/api/group/${id}/member`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+    const res = await fetch(
+      `https://probable-guacamole-alpha.vercel.app/api/group/${id}/member`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(request),
       },
-      body: JSON.stringify(request),
-    });
+    );
 
     const data = await res.json();
 
@@ -171,13 +189,16 @@ export async function followGroup(
 }
 
 export async function getGroupPosts(id: string, token: any) {
-  const res = await fetch(`/api/post?groupId=${id}`, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await fetch(
+    `https://probable-guacamole-alpha.vercel.app/api/post?groupId=${id}`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
   if (!res.ok) {
     if (res.status === 404) {
       throw new Error("Posts not found");
@@ -192,13 +213,16 @@ export async function deleteGroup(id: number, token: any) {
   try {
     console.log("Deleting Group");
 
-    const res = await fetch(`/api/group/${id}`, {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+    const res = await fetch(
+      `https://probable-guacamole-alpha.vercel.app/api/group/${id}`,
+      {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
       },
-    });
+    );
     const data = await res.json();
 
     return data;

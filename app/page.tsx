@@ -9,7 +9,8 @@ import { uploadImage } from "./util/storage";
 import { getUser } from "./lib/user";
 import User from "./types/user";
 import { useUser } from "@clerk/nextjs";
-import { createGroup } from "./lib/group";
+import { createGroup, deleteGroup, getGroups } from "./lib/group";
+import Group from "./types/group";
 
 function GroupForm({ onCreate }: { onCreate: () => Promise<void> }) {
   const [draftGroupName, setGroupName] = useState<string>("");
@@ -344,6 +345,7 @@ function PostForm({ onCreate }: { onCreate: () => Promise<void> }) {
 
 export default function Home() {
   const [feed, setFeed] = useState<Array<any>>([]);
+  const [groupFeed, setGroupFeed] = useState<Array<any>>([]);
   const { theme, setTheme } = useTheme();
   const { userId, signOut, getToken } = useAuth();
 
@@ -358,6 +360,19 @@ export default function Home() {
       console.error("FETCH POSTS ERROR: ", err);
     }
   };
+
+  const fetchGroups = async () => {
+    try {
+      const token = await getToken();
+
+      const groupFeed = await getGroups(token);
+
+      setGroupFeed(groupFeed);
+    } catch (err) {
+      console.error("FETCH GROUPS ERROR: ", err);
+    }
+  };
+
   const handleDelete = async (id: number) => {
     try {
       const token = await getToken();
@@ -369,9 +384,21 @@ export default function Home() {
     }
   };
 
+  const handleDeleteGroup = async (id: number) => {
+    try {
+      const token = await getToken();
+      await deleteGroup(id, token);
+
+      fetchGroups();
+    } catch (err) {
+      console.error("DELETE GROUP ERROR: ", err);
+    }
+  };
+
   useEffect(
     useCallback(() => {
       fetchPosts();
+      fetchGroups();
     }, []),
     [],
   );
@@ -426,10 +453,30 @@ export default function Home() {
         </button>
       </div>
       <br />
-      <div>
+      <div className="w-full">
+        <GroupForm onCreate={fetchGroups} />
+        <br />
         <h1 className="font-bold">Groups</h1>
         <br />
-        <GroupForm onCreate={fetchPosts} />
+        <div className="flex gap-4 flex-col">
+          {groupFeed.map((group: Group) => (
+            <div
+              key={group.id}
+              onClick={() => {
+                handleDeleteGroup(group.id);
+              }}
+              className="cursor-pointer bg-alt flex flex-row rounded-2xl p-6 items-center gap-12"
+              style={{ backgroundImage: `url('${group.bannerImg}')` }}
+            >
+              <img
+                src={group.groupImg}
+                alt={`${group.groupName} group-picture`}
+                className="w-64 h-64 object-cover rounded-full border-black border-2"
+              />
+              <h1 className="text-2xl text-black">{group.groupName}</h1>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
