@@ -2,6 +2,7 @@ import { useAuth } from "@clerk/nextjs";
 const api = process.env.NEXT_PUBLIC_API_URL!;
 
 export async function getPosts(token: any) {
+  console.log("fetching post");
   const res = await fetch(
     "https://probable-guacamole-alpha.vercel.app/api/post",
     {
@@ -72,14 +73,17 @@ export async function postPost(
     console.log("Posting Post");
     console.log("POST PAYLOAD:", request);
 
-    const res = await fetch(api + "/api/post", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+    const res = await fetch(
+      "https://probable-guacamole-alpha.vercel.app/api/post",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(request),
       },
-      body: JSON.stringify(request),
-    });
+    );
 
     const data = await res.json();
 
@@ -94,13 +98,15 @@ export async function deletePost(id: number, token: any) {
   try {
     console.log("Deleting Post");
 
-    const res = await fetch(api + `/post/${id}`, {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+    const res = await fetch(
+      `https://probable-guacamole-alpha.vercel.app/api/post/${id}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
       },
-    });
+    );
     const data = await res.json();
 
     return data;

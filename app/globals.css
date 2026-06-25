@@ -1,40 +1,44 @@
 @import "tailwindcss";
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/Inter-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+}
 
 /* ─── Design tokens ─────────────────────────────────────────── */
 :root {
-  --bg:        #ffffff;
-  --bg-subtle: #f4f4f5;
-  --border:    #e4e4e7;
-  --fg:        #09090b;
-  --fg-muted:  #71717a;
-  --primary:   #3b82f6;
-  --primary-fg:#ffffff;
+  --bg: #ffffff;
+  --bg-alt: #bdd8f4;
+  --theme: #5fadff;
+  --fg: #0f0f0f;
+  --muted: #6b7280;
+  --primary: #3b82f6;
 }
 
 .dark {
-  --bg:        #0a0a0f;
-  --bg-subtle: #111118;
-  --border:    #27272a;
-  --fg:        #fafafa;
-  --fg-muted:  #a1a1aa;
-  --primary:   #5b8ff5;
-  --primary-fg:#ffffff;
+  --bg: #000000;
+  --bg-alt: #161027;
+  --theme: #231540;
+  --fg: #ffffff;
+  --muted: #9ca3af;
+  --primary: #1d6ac9;
 }
 
-/* ─── Tailwind v4 theme mapping ─────────────────────────────── */
-@theme inline {
-  --color-background:  var(--bg);
-  --color-subtle:      var(--bg-subtle);
-  --color-border:      var(--border);
-  --color-foreground:  var(--fg);
-  --color-muted:       var(--fg-muted);
-  --color-primary:     var(--primary);
-  --color-primary-fg:  var(--primary-fg);
+@theme {
+  --color-background: var(--bg);
+  --color-background-alt: var(--bg-alt);
+  --color-themed: var(--theme);
+  --color-foreground: var(--fg);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
 }
-
-/* ─── Base ──────────────────────────────────────────────────── */
-html { color-scheme: dark; }
-html.light { color-scheme: light; }
+/* @media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+} */
 
 body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
