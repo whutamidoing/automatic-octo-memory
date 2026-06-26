@@ -2,22 +2,12 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import Friend from "@/app/types/friend";
-import { acceptFriendRequest } from "@/app/lib/friend";
+import {
+  acceptFriendRequest,
+  getFriends,
+  getUserFriendRequests,
+} from "@/app/lib/friend";
 import Avatar from "./Avatar";
-
-async function safeFetch(url: string, token: string | null): Promise<any[]> {
-  const res = await fetch(url, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-  });
-  if (res.status === 404) return []; // no records yet — not a real error
-  if (!res.ok) throw new Error(`Fetch failed: ${url}`);
-  const data = await res.json();
-  return Array.isArray(data) ? data : [];
-}
 
 export default function FriendsPanel() {
   const { getToken, userId } = useAuth();
@@ -30,10 +20,8 @@ export default function FriendsPanel() {
     (async () => {
       try {
         const token = await getToken();
-        const [friendsData, requestsData] = await Promise.all([
-          safeFetch("/api/friend", token),
-          safeFetch("/api/friend/request", token),
-        ]);
+        const friendsData = await getFriends(token);
+        const requestsData = await getUserFriendRequests(token);
         setFriends(friendsData);
         setRequests(requestsData);
         setStatus("done");
@@ -48,7 +36,11 @@ export default function FriendsPanel() {
     if (!userId) return;
     try {
       const token = await getToken();
-      await acceptFriendRequest({ receiverId: userId, status: "ACCEPTED" }, req.id, token);
+      await acceptFriendRequest(
+        { receiverId: userId, status: "ACCEPTED" },
+        req.id,
+        token,
+      );
       setRequests((prev) => prev.filter((r) => r.id !== req.id));
       setFriends((prev) => [...prev, { ...req, status: "ACCEPTED" }]);
     } catch (e) {
@@ -79,10 +71,19 @@ export default function FriendsPanel() {
           </h3>
           <div className="flex flex-col gap-2">
             {requests.map((req) => (
-              <div key={req.id} className="flex flex-col gap-2 p-3 rounded-xl border border-muted/20 bg-background">
+              <div
+                key={req.id}
+                className="flex flex-col gap-2 p-3 rounded-xl border border-muted/20 bg-background"
+              >
                 <div className="flex items-center gap-2">
-                  <Avatar userName={req.otherUser?.userName ?? "?"} profileImg={req.otherUser?.profileImg} size="sm" />
-                  <span className="text-sm font-medium text-foreground">{req.otherUser?.userName ?? "Unknown"}</span>
+                  <Avatar
+                    userName={req.otherUser?.userName ?? "?"}
+                    profileImg={req.otherUser?.profileImg}
+                    size="sm"
+                  />
+                  <span className="text-sm font-medium text-foreground">
+                    {req.otherUser?.userName ?? "Unknown"}
+                  </span>
                 </div>
                 <div className="flex gap-2">
                   <button
@@ -92,7 +93,9 @@ export default function FriendsPanel() {
                     Accept
                   </button>
                   <button
-                    onClick={() => setRequests((prev) => prev.filter((r) => r.id !== req.id))}
+                    onClick={() =>
+                      setRequests((prev) => prev.filter((r) => r.id !== req.id))
+                    }
                     className="flex-1 py-1.5 text-xs font-medium rounded-lg border border-muted/20 text-muted hover:bg-muted/10 transition-colors"
                   >
                     Decline
@@ -109,13 +112,24 @@ export default function FriendsPanel() {
           Friends · {friends.length}
         </h3>
         {friends.length === 0 ? (
-          <p className="text-xs text-muted py-2">No friends yet. Start connecting!</p>
+          <p className="text-xs text-muted py-2">
+            No friends yet. Start connecting!
+          </p>
         ) : (
           <div className="flex flex-col gap-0.5">
             {friends.map((f) => (
-              <div key={f.id} className="flex items-center gap-2 py-1.5 px-1 rounded-lg hover:bg-muted/10 transition-colors">
-                <Avatar userName={f.otherUser?.userName ?? "?"} profileImg={f.otherUser?.profileImg} size="sm" />
-                <span className="text-sm text-foreground flex-1 min-w-0 truncate">{f.otherUser?.userName ?? "Unknown"}</span>
+              <div
+                key={f.id}
+                className="flex items-center gap-2 py-1.5 px-1 rounded-lg hover:bg-muted/10 transition-colors"
+              >
+                <Avatar
+                  userName={f.otherUser?.userName ?? "?"}
+                  profileImg={f.otherUser?.profileImg}
+                  size="sm"
+                />
+                <span className="text-sm text-foreground flex-1 min-w-0 truncate">
+                  {f.otherUser?.userName ?? "Unknown"}
+                </span>
                 <span className="w-2 h-2 rounded-full bg-green-400 flex-shrink-0" />
               </div>
             ))}

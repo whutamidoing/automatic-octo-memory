@@ -3,20 +3,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import Group from "@/app/types/group";
-
-async function fetchMemberships(userId: string, token: string | null): Promise<Group[]> {
-  const res = await fetch(`/api/group?memberId=${userId}`, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-  });
-  if (res.status === 404) return []; // no memberships yet — not a real error
-  if (!res.ok) throw new Error("Failed to fetch groups");
-  const data = await res.json();
-  return Array.isArray(data) ? data : [];
-}
+import { getUserMemberships } from "../lib/group";
 
 function GroupAvatar({ group }: { group: Group }) {
   if (group.groupImg) {
@@ -24,7 +11,7 @@ function GroupAvatar({ group }: { group: Group }) {
       <img
         src={group.groupImg}
         alt={group.groupName}
-        className="w-8 h-8 rounded-lg object-cover flex-shrink-0"
+        className="w-8 h-8 rounded-lg object-cover shrink-0"
       />
     );
   }
@@ -45,7 +32,7 @@ export default function GroupsWidget() {
     (async () => {
       try {
         const token = await getToken();
-        const data = await fetchMemberships(userId, token);
+        const data = await getUserMemberships(userId, token);
         setGroups(data);
         setStatus("done");
       } catch (e) {
@@ -107,7 +94,10 @@ export default function GroupsWidget() {
         </div>
       )}
 
-      <Link href="/groups" className="mt-3 block text-xs text-primary hover:underline">
+      <Link
+        href="/groups"
+        className="mt-3 block text-xs text-primary hover:underline"
+      >
         Explore all groups →
       </Link>
     </section>
