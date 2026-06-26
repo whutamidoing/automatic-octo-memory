@@ -2,6 +2,8 @@ export default interface User {
   id: string;
   email: string;
   userName: string;
+  profileImg: string;
+  banner: string;
   fname: string;
   lName: string;
   bio: string;
