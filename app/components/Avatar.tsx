@@ -8,7 +8,8 @@ const COLORS = [
 
 function colorFor(str: string) {
   let hash = 0;
-  for (let i = 0; i < str.length; i++) hash = str.charCodeAt(i) + ((hash << 5) - hash);
+  for (let i = 0; i < str.length; i++)
+    hash = str.charCodeAt(i) + ((hash << 5) - hash);
   return COLORS[Math.abs(hash) % COLORS.length];
 }
 
@@ -25,21 +26,26 @@ export default function Avatar({
   profileImg?: string;
   size?: "sm" | "md" | "lg";
 }) {
-  const sizeClass = size === "sm" ? "w-7 h-7 text-xs" : size === "lg" ? "w-12 h-12 text-base" : "w-9 h-9 text-sm";
+  const sizeClass =
+    size === "sm"
+      ? "w-7 h-7 text-xs"
+      : size === "lg"
+        ? "w-12 h-12 text-base"
+        : "w-9 h-9 text-sm";
 
   if (profileImg) {
     return (
       <img
         src={profileImg}
         alt={userName}
-        className={`${sizeClass} rounded-full object-cover flex-shrink-0`}
+        className={`${sizeClass} rounded-full object-cover shrink-0`}
       />
     );
   }
 
   return (
     <div
-      className={`${sizeClass} ${colorFor(userName)} rounded-full flex items-center justify-center font-medium flex-shrink-0`}
+      className={`${sizeClass} ${colorFor(userName)} rounded-full flex items-center justify-center font-medium shrink-0`}
     >
       {initials(userName)}
     </div>

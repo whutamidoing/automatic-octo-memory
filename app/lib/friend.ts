@@ -2,13 +2,16 @@ export async function getFriends(token: any) {
   // if (api === undefined) {
   //   throw new Error("API URL is not defined");
   // }
-  const res = await fetch("/api/friend", {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await fetch(
+    "https://probable-guacamole-alpha.vercel.app/api/friend",
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
   if (!res.ok) {
     throw new Error("Failed to fetch friends");
   }
@@ -21,13 +24,16 @@ export async function getFriend(id: string, token: any) {
   //   throw new Error("API URL is not defined");
   // }
   console.log("Getting Friend: ", id);
-  const res = await fetch(`/api/friend/${id}`, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await fetch(
+    `https://probable-guacamole-alpha.vercel.app/api/friend/${id}`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
   if (!res.ok) {
     if (res.status === 404) {
       throw new Error("Friend not found");
@@ -39,13 +45,16 @@ export async function getFriend(id: string, token: any) {
 }
 export async function getUsersFriends(token: any) {
   console.log("getting user's friends");
-  const res = await fetch(`/api/friend`, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await fetch(
+    `https://probable-guacamole-alpha.vercel.app/api/friend`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
   if (!res.ok) {
     if (res.status === 404) {
       throw new Error("Friends not found");
@@ -58,13 +67,16 @@ export async function getUsersFriends(token: any) {
 
 export async function getUserFriendRequests(token: any) {
   console.log("getting requests");
-  const res = await fetch(`/api/friend/request`, {
-    method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+  const res = await fetch(
+    `https://probable-guacamole-alpha.vercel.app/api/friend/request`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+  );
   if (!res.ok) {
     if (res.status === 404) {
       throw new Error("Friend request not found");
@@ -86,14 +98,17 @@ export async function sendFriendRequest(
     console.log("Sending Friend Request");
     console.log("Friend Request PAYLOAD:", request);
 
-    const res = await fetch("/api/friend", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+    const res = await fetch(
+      "https://probable-guacamole-alpha.vercel.app/api/friend",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(request),
       },
-      body: JSON.stringify(request),
-    });
+    );
 
     const data = await res.json();
 
@@ -120,14 +135,17 @@ export async function acceptFriendRequest(
       throw new Error("bad request");
     }
     console.log("accepting requests");
-    const res = await fetch(`/api/friend/${id}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+    const res = await fetch(
+      `https://probable-guacamole-alpha.vercel.app/api/friend/${id}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(request),
       },
-      body: JSON.stringify(request),
-    });
+    );
     if (!res.ok) {
       if (res.status === 404) {
         throw new Error("Receiver not found");
@@ -147,13 +165,16 @@ export async function deleteFriend(id: number, token: any) {
   try {
     console.log("Deleting friend");
 
-    const res = await fetch(`/api/friend/${id}`, {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+    const res = await fetch(
+      `https://probable-guacamole-alpha.vercel.app/api/friend/${id}`,
+      {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
       },
-    });
+    );
     const data = await res.json();
 
     return data;

@@ -56,7 +56,7 @@ export async function getGroup(id: string, token: any) {
 }
 export async function getUserMemberships(id: string, token: any) {
   const res = await fetch(
-    `https://probable-guacamole-alpha.vercel.app/api/group/?memberId=${id}`,
+    `https://probable-guacamole-alpha.vercel.app/api/group?memberId=${id}`,
     {
       method: "GET",
       headers: {
