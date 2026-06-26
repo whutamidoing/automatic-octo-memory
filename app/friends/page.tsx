@@ -9,50 +9,28 @@ import {
   getUserFriendRequests,
   acceptFriendRequest,
   deleteFriend,
-  sendFriendRequest,
 } from "@/app/lib/friend";
-import { getUsers } from "@/app/lib/user";
-import User from "@/app/types/user";
+import Link from "next/link";
 
-async function safeFetch(fn: () => Promise<any>): Promise<any[]> {
-  try {
-    const data = await fn();
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-}
-
-type Tab = "friends" | "requests" | "find";
+type Tab = "friends" | "requests";
 
 export default function FriendsPage() {
   const { getToken, userId } = useAuth();
   const [tab, setTab] = useState<Tab>("friends");
   const [friends, setFriends] = useState<Friend[]>([]);
   const [requests, setRequests] = useState<Friend[]>([]);
-  const [allUsers, setAllUsers] = useState<User[]>([]);
-  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
-  const [pendingSent, setPendingSent] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!userId) return;
     (async () => {
       const token = await getToken();
-      const [f, r, u] = await Promise.all([
-        safeFetch(() => getUsersFriends(token)),
-        safeFetch(() => getUserFriendRequests(token)),
-        safeFetch(() => getUsers()),
+      const [f, r] = await Promise.all([
+        getUsersFriends(token).catch(() => []),
+        getUserFriendRequests(token).catch(() => []),
       ]);
-      setFriends(f);
-      setRequests(r);
-      // Exclude self and existing friends/requests from discover
-      const friendIds = new Set([
-        ...f.map((fr: Friend) => fr.otherUser?.id),
-        ...r.map((fr: Friend) => fr.otherUser?.id),
-        userId,
-      ]);
-      setAllUsers(u.filter((u: User) => !friendIds.has(u.id)));
+      setFriends(Array.isArray(f) ? f : []);
+      setRequests(Array.isArray(r) ? r : []);
       setLoading(false);
     })();
   }, [userId]);
@@ -85,41 +63,43 @@ export default function FriendsPage() {
     } catch (e) { console.error(e); }
   }
 
-  async function handleAdd(user: User) {
-    try {
-      const token = await getToken();
-      await sendFriendRequest({ receiverId: user.id, status: "PENDING" }, token);
-      setPendingSent((prev) => new Set([...prev, user.id]));
-    } catch (e) { console.error(e); }
-  }
-
-  const filteredUsers = allUsers.filter((u) =>
-    u.userName.toLowerCase().includes(search.toLowerCase())
-  );
-
   const tabs: { key: Tab; label: string; count?: number }[] = [
     { key: "friends", label: "Friends", count: friends.length },
     { key: "requests", label: "Requests", count: requests.length || undefined },
-    { key: "find", label: "Find people" },
   ];
 
   return (
-    <PageShell title="Friends">
+    <PageShell
+      title="Friends"
+      description="Your connections on CommonGround"
+      actions={
+        <Link
+          href="/explore?tab=people"
+          className="text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity hover:opacity-90"
+          style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+        >
+          Find people
+        </Link>
+      }
+    >
       {/* Tabs */}
-      <div className="flex gap-1 mb-5 border-b border-muted/20">
+      <div className="flex gap-1 mb-5" style={{ borderBottom: "1px solid var(--border)" }}>
         {tabs.map((t) => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-px ${
-              tab === t.key
-                ? "border-primary text-primary"
-                : "border-transparent text-muted hover:text-foreground"
-            }`}
+            className="flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors"
+            style={{
+              borderColor: tab === t.key ? "var(--primary)" : "transparent",
+              color: tab === t.key ? "var(--primary)" : "var(--fg-muted)",
+            }}
           >
             {t.label}
             {t.count !== undefined && (
-              <span className="ml-1.5 text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded-full">
+              <span
+                className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold"
+                style={{ background: "var(--primary-subtle)", color: "var(--primary)" }}
+              >
                 {t.count}
               </span>
             )}
@@ -130,12 +110,15 @@ export default function FriendsPage() {
       {loading ? (
         <div className="flex flex-col gap-3">
           {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-16 rounded-xl bg-muted/10 animate-pulse" />
+            <div key={i} className="h-16 rounded-xl animate-pulse" style={{ background: "var(--bg-subtle)" }} />
           ))}
         </div>
       ) : tab === "friends" ? (
         friends.length === 0 ? (
-          <Empty message="No friends yet. Use 'Find people' to connect!" />
+          <Empty
+            message="No friends yet"
+            sub={<>Start by <Link href="/explore?tab=people" className="underline" style={{ color: "var(--primary)" }}>finding people</Link> who share your interests.</>}
+          />
         ) : (
           <div className="flex flex-col gap-2">
             {friends.map((f) => (
@@ -147,7 +130,13 @@ export default function FriendsPage() {
                 action={
                   <button
                     onClick={() => handleRemove(f)}
-                    className="text-xs px-3 py-1.5 rounded-lg border border-muted/20 text-muted hover:bg-muted/10 transition-colors"
+                    className="text-xs px-3 py-1.5 rounded-lg transition-colors"
+                    style={{
+                      border: "1px solid var(--border)",
+                      color: "var(--fg-muted)",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-subtle)")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                   >
                     Remove
                   </button>
@@ -156,68 +145,37 @@ export default function FriendsPage() {
             ))}
           </div>
         )
-      ) : tab === "requests" ? (
-        requests.length === 0 ? (
-          <Empty message="No pending friend requests." />
-        ) : (
-          <div className="flex flex-col gap-2">
-            {requests.map((req) => (
-              <FriendRow
-                key={req.id}
-                userName={req.otherUser?.userName ?? "Unknown"}
-                profileImg={req.otherUser?.profileImg}
-                action={
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => handleAccept(req)}
-                      className="text-xs px-3 py-1.5 rounded-lg bg-primary text-white hover:opacity-90 transition-opacity"
-                    >
-                      Accept
-                    </button>
-                    <button
-                      onClick={() => handleDecline(req)}
-                      className="text-xs px-3 py-1.5 rounded-lg border border-muted/20 text-muted hover:bg-muted/10 transition-colors"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                }
-              />
-            ))}
-          </div>
-        )
+      ) : requests.length === 0 ? (
+        <Empty message="No pending requests" sub="When someone adds you, their request will appear here." />
       ) : (
-        <div className="flex flex-col gap-4">
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by username…"
-            className="w-full px-4 py-2.5 text-sm rounded-xl border border-muted/20 bg-background text-foreground focus:outline-none focus:border-primary"
-          />
-          {filteredUsers.length === 0 ? (
-            <Empty message="No users found." />
-          ) : (
-            <div className="flex flex-col gap-2">
-              {filteredUsers.map((u) => (
-                <FriendRow
-                  key={u.id}
-                  userName={u.userName}
-                  action={
-                    pendingSent.has(u.id) ? (
-                      <span className="text-xs text-muted px-3 py-1.5">Sent</span>
-                    ) : (
-                      <button
-                        onClick={() => handleAdd(u)}
-                        className="text-xs px-3 py-1.5 rounded-lg bg-primary text-white hover:opacity-90 transition-opacity"
-                      >
-                        Add friend
-                      </button>
-                    )
-                  }
-                />
-              ))}
-            </div>
-          )}
+        <div className="flex flex-col gap-2">
+          {requests.map((req) => (
+            <FriendRow
+              key={req.id}
+              userName={req.otherUser?.userName ?? "Unknown"}
+              profileImg={req.otherUser?.profileImg}
+              action={
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => handleAccept(req)}
+                    className="text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity hover:opacity-90"
+                    style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+                  >
+                    Accept
+                  </button>
+                  <button
+                    onClick={() => handleDecline(req)}
+                    className="text-xs px-3 py-1.5 rounded-lg transition-colors"
+                    style={{ border: "1px solid var(--border)", color: "var(--fg-muted)" }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-subtle)")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                  >
+                    Decline
+                  </button>
+                </div>
+              }
+            />
+          ))}
         </div>
       )}
     </PageShell>
@@ -236,12 +194,15 @@ function FriendRow({
   action: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3 p-3 rounded-xl border border-muted/20 bg-background">
+    <div
+      className="flex items-center gap-3 p-3 rounded-xl"
+      style={{ background: "var(--bg)", border: "1px solid var(--border)" }}
+    >
       <Avatar userName={userName} profileImg={profileImg} size="md" />
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-foreground">{userName}</p>
+        <p className="text-sm font-medium" style={{ color: "var(--fg)" }}>{userName}</p>
         {since && (
-          <p className="text-xs text-muted">
+          <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
             Friends since {new Date(since).toLocaleDateString()}
           </p>
         )}
@@ -251,6 +212,11 @@ function FriendRow({
   );
 }
 
-function Empty({ message }: { message: string }) {
-  return <p className="text-sm text-muted text-center py-12">{message}</p>;
+function Empty({ message, sub }: { message: string; sub?: React.ReactNode }) {
+  return (
+    <div className="text-center py-16">
+      <p className="text-sm font-medium" style={{ color: "var(--fg-muted)" }}>{message}</p>
+      {sub && <p className="text-xs mt-1" style={{ color: "var(--fg-muted)" }}>{sub}</p>}
+    </div>
+  );
 }

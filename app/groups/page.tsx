@@ -1,80 +1,43 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import PageShell from "@/app/components/PageShell";
 import Group from "@/app/types/group";
-import { getGroups, getUserMemberships, followGroup, createGroup } from "@/app/lib/group";
+import { getGroups, getUserMemberships, createGroup } from "@/app/lib/group";
 
-type Tab = "discover" | "joined";
-
-function GroupCard({ group, isMember, onToggle }: { group: Group; isMember: boolean; onToggle: () => void }) {
-  const [loading, setLoading] = useState(false);
-
-  async function handleToggle() {
-    setLoading(true);
-    try { await onToggle(); } finally { setLoading(false); }
-  }
-
+// ── Camera icon ───────────────────────────────────────────────────────────────
+function CameraIcon({ size = 5 }: { size?: number }) {
   return (
-    <div className="bg-background border border-muted/20 rounded-2xl overflow-hidden">
-      <div className="h-20 bg-gradient-to-r from-primary/20 to-primary/5">
-        {group.bannerImg && <img src={group.bannerImg} alt="" className="w-full h-full object-cover" />}
-      </div>
-      <div className="p-4">
-        <div className="flex items-start gap-3 -mt-8 mb-3">
-          <div className="w-14 h-14 rounded-xl bg-background border-2 border-background overflow-hidden flex-shrink-0 flex items-center justify-center bg-primary/10 text-primary font-semibold">
-            {group.groupImg
-              ? <img src={group.groupImg} alt={group.groupName} className="w-full h-full object-cover" />
-              : group.groupName.slice(0, 2).toUpperCase()}
-          </div>
-          <div className="flex-1 min-w-0 pt-8">
-            <div className="flex items-center justify-between gap-2">
-              <Link href={`/groups/${group.id}`} className="text-sm font-semibold text-foreground hover:text-primary truncate">
-                {group.groupName}
-              </Link>
-              <button
-                onClick={handleToggle}
-                disabled={loading}
-                className={`flex-shrink-0 text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity disabled:opacity-50 ${
-                  isMember
-                    ? "border border-muted/20 text-muted hover:bg-muted/10"
-                    : "bg-primary text-white hover:opacity-90"
-                }`}
-              >
-                {loading ? "…" : isMember ? "Joined" : "Join"}
-              </button>
-            </div>
-          </div>
-        </div>
-        {group.description && (
-          <p className="text-xs text-muted line-clamp-2 mb-2">{group.description}</p>
-        )}
-        <div className="flex items-center gap-3 text-xs text-muted">
-          <span>{(group.populationCount ?? 0).toLocaleString()} members</span>
-          {group.groupThemes?.length > 0 && (
-            <div className="flex gap-1 flex-wrap">
-              {group.groupThemes.slice(0, 3).map((t) => (
-                <span key={t} className="px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">{t}</span>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+    <svg
+      viewBox="0 0 24 24"
+      className={`w-${size} h-${size}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+      <circle cx="12" cy="13" r="4" />
+    </svg>
   );
 }
 
 export default function GroupsPage() {
   const { getToken, userId } = useAuth();
-  const [tab, setTab] = useState<Tab>("discover");
-  const [allGroups, setAllGroups] = useState<Group[]>([]);
-  const [joinedIds, setJoinedIds] = useState<Set<number>>(new Set());
+  const [myGroups, setMyGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const [newGroup, setNewGroup] = useState({ groupName: "", description: "" });
+  const [groupImgPreview, setGroupImgPreview] = useState<string | null>(null);
+  const [bannerImgPreview, setBannerImgPreview] = useState<string | null>(null);
+  const [bannerHover, setBannerHover] = useState(false);
+  const [iconHover, setIconHover] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const groupImgInputRef = useRef<HTMLInputElement>(null);
+  const bannerImgInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!userId) return;
@@ -85,24 +48,29 @@ export default function GroupsPage() {
           getGroups(token),
           getUserMemberships(userId, token),
         ]);
-        if (all.status === "fulfilled") setAllGroups(Array.isArray(all.value) ? all.value : []);
-        if (joined.status === "fulfilled") {
-          const ids = new Set<number>((Array.isArray(joined.value) ? joined.value : []).map((g: Group) => g.id));
-          setJoinedIds(ids);
-        }
+
+        const allGroups: Group[] = all.status === "fulfilled" && Array.isArray(all.value) ? all.value : [];
+        const joinedGroups: Group[] = joined.status === "fulfilled" && Array.isArray(joined.value) ? joined.value : [];
+        const joinedIds = new Set(joinedGroups.map((g) => g.id));
+        setMyGroups(allGroups.filter((g) => joinedIds.has(g.id)));
       } catch (e) { console.error(e); }
       finally { setLoading(false); }
     })();
   }, [userId]);
 
-  async function handleToggle(group: Group) {
-    const token = await getToken();
-    if (joinedIds.has(group.id)) {
-      setJoinedIds((prev) => { const s = new Set(prev); s.delete(group.id); return s; });
-    } else {
-      await followGroup({ role: "MEMBER" }, token, group.id);
-      setJoinedIds((prev) => new Set([...prev, group.id]));
-    }
+  function handleCancel() {
+    setCreating(false);
+    setNewGroup({ groupName: "", description: "" });
+    setGroupImgPreview(null);
+    setBannerImgPreview(null);
+  }
+
+  function handleImageFile(
+    file: File,
+    setPreview: (url: string) => void,
+  ) {
+    const url = URL.createObjectURL(file);
+    setPreview(url);
   }
 
   async function handleCreate() {
@@ -110,92 +78,253 @@ export default function GroupsPage() {
     setSaving(true);
     try {
       const token = await getToken();
-      const created = await createGroup({ groupName: newGroup.groupName, description: newGroup.description, groupImg: "", bannerImg: "" }, token);
-      setAllGroups((prev) => [created, ...prev]);
-      setJoinedIds((prev) => new Set([...prev, created.id]));
-      setCreating(false);
-      setNewGroup({ groupName: "", description: "" });
+      const created = await createGroup(
+        {
+          groupName: newGroup.groupName,
+          description: newGroup.description,
+          groupImg: groupImgPreview ?? "",
+          bannerImg: bannerImgPreview ?? "",
+        },
+        token
+      );
+      setMyGroups((prev) => [created, ...prev]);
+      handleCancel();
     } catch (e) { console.error(e); }
     finally { setSaving(false); }
   }
 
-  const displayed = (tab === "joined"
-    ? allGroups.filter((g) => joinedIds.has(g.id))
-    : allGroups
-  ).filter((g) => g.groupName.toLowerCase().includes(search.toLowerCase()));
+  const groupInitials = newGroup.groupName.trim().slice(0, 2).toUpperCase() || "GR";
 
   return (
     <PageShell
-      title="Groups"
+      title="My Groups"
+      description="Communities you're part of"
       actions={
-        <button
-          onClick={() => setCreating(true)}
-          className="text-xs px-3 py-1.5 rounded-lg bg-primary text-white hover:opacity-90 transition-opacity"
-        >
-          + Create group
-        </button>
+        <div className="flex gap-2">
+          <Link
+            href="/explore?tab=groups"
+            className="text-xs px-3 py-1.5 rounded-lg transition-colors"
+            style={{ border: "1px solid var(--border)", color: "var(--fg-muted)" }}
+          >
+            Browse all
+          </Link>
+          <button
+            onClick={() => setCreating(true)}
+            className="text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity hover:opacity-90"
+            style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+          >
+            + Create
+          </button>
+        </div>
       }
     >
+      {/* Hidden file inputs */}
+      <input
+        ref={groupImgInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleImageFile(file, setGroupImgPreview);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={bannerImgInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleImageFile(file, setBannerImgPreview);
+          e.target.value = "";
+        }}
+      />
+
+      {/* Create form */}
       {creating && (
-        <div className="bg-background border border-muted/20 rounded-2xl p-5 mb-5 flex flex-col gap-3">
-          <h3 className="text-sm font-medium text-foreground">New group</h3>
-          <input
-            value={newGroup.groupName}
-            onChange={(e) => setNewGroup((f) => ({ ...f, groupName: e.target.value }))}
-            placeholder="Group name"
-            className="w-full px-3 py-2 text-sm rounded-lg border border-muted/20 bg-background text-foreground focus:outline-none focus:border-primary"
-          />
-          <textarea
-            value={newGroup.description}
-            onChange={(e) => setNewGroup((f) => ({ ...f, description: e.target.value }))}
-            placeholder="Description (optional)"
-            rows={2}
-            className="w-full px-3 py-2 text-sm rounded-lg border border-muted/20 bg-background text-foreground focus:outline-none focus:border-primary resize-none"
-          />
-          <div className="flex gap-2">
-            <button onClick={handleCreate} disabled={saving} className="px-4 py-1.5 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90 disabled:opacity-50 transition-opacity">
-              {saving ? "Creating…" : "Create"}
-            </button>
-            <button onClick={() => setCreating(false)} className="px-4 py-1.5 text-sm rounded-lg border border-muted/20 text-muted hover:bg-muted/10 transition-colors">
-              Cancel
-            </button>
+        <div
+          className="rounded-2xl mb-5 overflow-hidden flex flex-col"
+          style={{ background: "var(--bg)", border: "1px solid var(--border)" }}
+        >
+          {/* Banner upload area */}
+          <div
+            className="h-24 relative cursor-pointer"
+            style={{
+              background: bannerImgPreview
+                ? "transparent"
+                : "linear-gradient(135deg, color-mix(in srgb, var(--primary) 30%, transparent), color-mix(in srgb, var(--primary) 8%, transparent))",
+            }}
+            onMouseEnter={() => setBannerHover(true)}
+            onMouseLeave={() => setBannerHover(false)}
+            onClick={() => bannerImgInputRef.current?.click()}
+          >
+            {bannerImgPreview && (
+              <img
+                src={bannerImgPreview}
+                alt=""
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+            )}
+            <div
+              className="absolute inset-0 flex flex-col items-center justify-center gap-1 transition-opacity duration-150"
+              style={{
+                opacity: bannerHover || !bannerImgPreview ? 1 : 0,
+                background: bannerImgPreview ? "rgba(0,0,0,0.45)" : "transparent",
+                color: bannerImgPreview ? "#fff" : "var(--fg-muted)",
+              }}
+            >
+              <CameraIcon size={5} />
+              <span className="text-xs font-medium">
+                {bannerImgPreview ? "Change banner" : "Add banner image"}
+              </span>
+            </div>
+          </div>
+
+          {/* Icon + fields */}
+          <div className="px-5 pb-5">
+            {/* Group icon */}
+            <div className="-mt-7 mb-4">
+              <div
+                className="w-14 h-14 rounded-xl flex items-center justify-center text-base font-bold border-4 relative overflow-hidden cursor-pointer flex-shrink-0"
+                style={{
+                  background: "color-mix(in srgb, var(--primary) 20%, var(--bg))",
+                  color: "var(--primary)",
+                  borderColor: "var(--bg)",
+                }}
+                onMouseEnter={() => setIconHover(true)}
+                onMouseLeave={() => setIconHover(false)}
+                onClick={() => groupImgInputRef.current?.click()}
+              >
+                {groupImgPreview ? (
+                  <img src={groupImgPreview} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                ) : (
+                  groupInitials
+                )}
+                <div
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 transition-opacity duration-150"
+                  style={{
+                    opacity: iconHover ? 1 : 0,
+                    background: "rgba(0,0,0,0.5)",
+                    color: "#fff",
+                  }}
+                >
+                  <CameraIcon size={4} />
+                  <span className="text-[9px] font-medium leading-tight text-center px-1">Edit</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <input
+                value={newGroup.groupName}
+                onChange={(e) => setNewGroup((f) => ({ ...f, groupName: e.target.value }))}
+                placeholder="Group name"
+                className="w-full px-3 py-2.5 text-sm rounded-xl focus:outline-none"
+                style={{
+                  background: "var(--bg-subtle)",
+                  border: "1px solid var(--border)",
+                  color: "var(--fg)",
+                }}
+              />
+              <textarea
+                value={newGroup.description}
+                onChange={(e) => setNewGroup((f) => ({ ...f, description: e.target.value }))}
+                placeholder="What's this group about? (optional)"
+                rows={2}
+                className="w-full px-3 py-2.5 text-sm rounded-xl resize-none focus:outline-none"
+                style={{
+                  background: "var(--bg-subtle)",
+                  border: "1px solid var(--border)",
+                  color: "var(--fg)",
+                }}
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={handleCreate}
+                  disabled={saving || !newGroup.groupName.trim()}
+                  className="px-4 py-2 text-sm font-medium rounded-xl transition-opacity hover:opacity-90 disabled:opacity-40"
+                  style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+                >
+                  {saving ? "Creating…" : "Create group"}
+                </button>
+                <button
+                  onClick={handleCancel}
+                  className="px-4 py-2 text-sm rounded-xl transition-colors"
+                  style={{ border: "1px solid var(--border)", color: "var(--fg-muted)" }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
 
-      <div className="flex gap-1 mb-4 border-b border-muted/20">
-        {(["discover", "joined"] as Tab[]).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors capitalize ${
-              tab === t ? "border-primary text-primary" : "border-transparent text-muted hover:text-foreground"
-            }`}
-          >
-            {t === "joined" ? `Joined (${joinedIds.size})` : "Discover"}
-          </button>
-        ))}
-      </div>
-
-      <input
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search groups…"
-        className="w-full px-4 py-2.5 text-sm rounded-xl border border-muted/20 bg-background text-foreground focus:outline-none focus:border-primary mb-4"
-      />
-
       {loading ? (
-        <div className="grid grid-cols-1 gap-4">
-          {[...Array(3)].map((_, i) => <div key={i} className="h-40 rounded-2xl bg-muted/10 animate-pulse" />)}
+        <div className="flex flex-col gap-3">
+          {[...Array(3)].map((_, i) => (
+            <div key={i} className="h-20 rounded-2xl animate-pulse" style={{ background: "var(--bg-subtle)" }} />
+          ))}
         </div>
-      ) : displayed.length === 0 ? (
-        <p className="text-sm text-muted text-center py-12">
-          {tab === "joined" ? "You haven't joined any groups yet." : "No groups found."}
-        </p>
+      ) : myGroups.length === 0 ? (
+        <div className="text-center py-16">
+          <div
+            className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-4"
+            style={{ background: "var(--bg-subtle)" }}
+          >
+            🧑‍🤝‍🧑
+          </div>
+          <p className="text-sm font-medium" style={{ color: "var(--fg-muted)" }}>You haven't joined any groups</p>
+          <p className="text-xs mt-1 mb-4" style={{ color: "var(--fg-subtle)" }}>
+            Discover communities that match your interests.
+          </p>
+          <Link
+            href="/explore?tab=groups"
+            className="text-xs px-4 py-2 rounded-xl font-medium transition-opacity hover:opacity-90"
+            style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+          >
+            Browse groups
+          </Link>
+        </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4">
-          {displayed.map((group) => (
-            <GroupCard key={group.id} group={group} isMember={joinedIds.has(group.id)} onToggle={() => handleToggle(group)} />
+        <div className="flex flex-col gap-3">
+          {myGroups.map((group) => (
+            <Link
+              key={group.id}
+              href={`/groups/${group.id}`}
+              className="flex items-center gap-4 p-4 rounded-2xl transition-all"
+              style={{
+                background: "var(--bg)",
+                border: "1px solid var(--border)",
+              }}
+              onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.borderColor = "var(--border-strong)")}
+              onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.borderColor = "var(--border)")}
+            >
+              <div
+                className="w-12 h-12 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0 overflow-hidden"
+                style={{ background: "var(--primary-subtle)", color: "var(--primary)" }}
+              >
+                {group.groupImg
+                  ? <img src={group.groupImg} alt={group.groupName} className="w-full h-full object-cover" />
+                  : group.groupName.slice(0, 2).toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold" style={{ color: "var(--fg)" }}>{group.groupName}</p>
+                {group.description && (
+                  <p className="text-xs mt-0.5 line-clamp-1" style={{ color: "var(--fg-muted)" }}>
+                    {group.description}
+                  </p>
+                )}
+                <p className="text-xs mt-0.5" style={{ color: "var(--fg-subtle)" }}>
+                  {(group.populationCount ?? 0).toLocaleString()} members
+                </p>
+              </div>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-4 h-4 flex-shrink-0" style={{ color: "var(--fg-subtle)" }}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+              </svg>
+            </Link>
           ))}
         </div>
       )}

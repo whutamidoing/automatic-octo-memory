@@ -158,7 +158,9 @@ function CommentSection({ post }: { post: Post }) {
     try {
       const token = await getToken();
       const created = await postComment({ content: optimistic.content, commenterId: userId, postId: post.id }, token);
-      setComments((prev) => prev.map((c) => (c.id === optimistic.id ? created : c)));
+      // Backend may not return commenter populated — merge with optimistic to keep it visible
+      const merged = { ...optimistic, ...created, commenter: created?.commenter ?? optimistic.commenter };
+      setComments((prev) => prev.map((c) => (c.id === optimistic.id ? merged : c)));
     } catch {
       setComments((prev) => prev.filter((c) => c.id !== optimistic.id));
       setText(optimistic.content);
@@ -219,12 +221,12 @@ function CommentSection({ post }: { post: Post }) {
         <p className="text-xs pl-9" style={{ color: "var(--fg-muted)" }}>No comments yet. Be the first!</p>
       ) : (
         <div className="flex flex-col gap-2.5 pl-9">
-          {comments.map((c) => (
+          {comments.filter((c) => c && c.commenter).map((c) => (
             <div key={c.id} className="flex gap-2 items-start">
-              <Avatar userName={c.commenter.userName} profileImg={c.commenter.profileImg} size="sm" />
+              <Avatar userName={c.commenter?.userName ?? "?"} profileImg={c.commenter?.profileImg} size="sm" />
               <div className="flex-1 min-w-0">
                 <div className="px-3 py-2 rounded-xl text-sm" style={{ background: "var(--bg-subtle)" }}>
-                  <span className="font-medium text-xs" style={{ color: "var(--fg)" }}>{c.commenter.userName} </span>
+                  <span className="font-medium text-xs" style={{ color: "var(--fg)" }}>{c.commenter?.userName ?? "Unknown"} </span>
                   <span style={{ color: "var(--fg)" }}>{c.content}</span>
                 </div>
                 <p className="text-xs mt-0.5 pl-1" style={{ color: "var(--fg-muted)" }}>{timeAgo(c.createdAt)}</p>

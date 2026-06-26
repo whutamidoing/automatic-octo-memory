@@ -5,6 +5,7 @@ import PostCard from "./components/PostCard";
 import RightSidebar from "./components/RightSidebar";
 import Post from "@/app/types/post";
 import { getPosts } from "@/app/lib/post";
+import Link from "next/link";
 
 export default function Home() {
   const [feed, setFeed] = useState<Post[]>([]);
@@ -29,42 +30,75 @@ export default function Home() {
   if (!userId) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center px-4 text-center">
-        <h1 className="text-2xl font-semibold" style={{ color: "var(--fg)" }}>Sign in to view your feed</h1>
-        <p className="mt-2 text-sm" style={{ color: "var(--fg-muted)" }}>Connect with friends and discover posts.</p>
+        <div
+          className="w-16 h-16 rounded-2xl flex items-center justify-center text-white text-xl font-bold mb-5"
+          style={{ background: "var(--primary)" }}
+        >
+          CG
+        </div>
+        <h1 className="text-2xl font-semibold" style={{ color: "var(--fg)" }}>Welcome to CommonGround</h1>
+        <p className="mt-2 text-sm max-w-xs" style={{ color: "var(--fg-muted)" }}>
+          Find your community. Join groups, connect with people who share your interests.
+        </p>
       </div>
     );
   }
 
   return (
     <>
-      {/* Main content — responsive margins:
-          - mobile: no margins (sidebars hidden)
-          - md: left margin for NavBar only
-          - lg: both sidebars visible */}
-      <main className="min-h-screen md:ml-56 lg:mr-64">
-        <div className="max-w-xl mx-auto py-6 px-4 flex flex-col gap-4">
-          {loading ? (
-            [...Array(3)].map((_, i) => (
-              <div
-                key={i}
-                className="h-48 rounded-2xl animate-pulse"
-                style={{ background: "var(--bg-subtle)" }}
-              />
-            ))
-          ) : feed.length === 0 ? (
-            <div className="text-center py-16">
-              <p className="text-base" style={{ color: "var(--fg-muted)" }}>No posts yet.</p>
-              <p className="text-sm mt-1" style={{ color: "var(--fg-muted)" }}>
-                Follow some people or groups to see their posts here.
-              </p>
-            </div>
-          ) : (
-            feed.map((post: Post) => <PostCard key={post.id} post={post} />)
-          )}
+      <main className="min-h-screen md:ml-60 lg:mr-72">
+        <div className="max-w-xl mx-auto py-6 px-4">
+          {/* Page header */}
+          <div className="flex items-center justify-between mb-5">
+            <h1 className="text-xl font-semibold" style={{ color: "var(--fg)" }}>Feed</h1>
+            <Link
+              href="/explore"
+              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity hover:opacity-80"
+              style={{ background: "var(--primary-subtle)", color: "var(--primary)" }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-3.5 h-3.5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+              </svg>
+              Explore
+            </Link>
+          </div>
+
+          {/* Feed */}
+          <div className="flex flex-col gap-4">
+            {loading ? (
+              [...Array(3)].map((_, i) => (
+                <div
+                  key={i}
+                  className="h-48 rounded-2xl animate-pulse"
+                  style={{ background: "var(--bg-subtle)" }}
+                />
+              ))
+            ) : feed.length === 0 ? (
+              <div className="text-center py-16">
+                <div
+                  className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-4"
+                  style={{ background: "var(--bg-subtle)" }}
+                >
+                  📋
+                </div>
+                <p className="text-sm font-medium" style={{ color: "var(--fg-muted)" }}>Your feed is empty</p>
+                <p className="text-xs mt-1 mb-4" style={{ color: "var(--fg-subtle)" }}>
+                  Join groups or connect with people to see posts here.
+                </p>
+                <Link
+                  href="/explore"
+                  className="text-xs px-4 py-2 rounded-xl font-medium transition-opacity hover:opacity-90"
+                  style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+                >
+                  Explore communities
+                </Link>
+              </div>
+            ) : (
+              feed.map((post: Post) => <PostCard key={post.id} post={post} />)
+            )}
+          </div>
         </div>
       </main>
-
-      {/* Right sidebar only visible on lg+ */}
       <div className="hidden lg:block">
         <RightSidebar />
       </div>

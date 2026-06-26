@@ -12,16 +12,13 @@ import Post from "@/app/types/post";
 function getOAuthUsername(clerkUser: ReturnType<typeof useUser>["user"]): string {
   if (!clerkUser) return "";
 
-  // Prefer an explicitly set username
   if (clerkUser.username) return clerkUser.username;
 
-  // Walk through connected external accounts
   for (const account of clerkUser.externalAccounts ?? []) {
     const provider = account.provider?.toLowerCase() ?? "";
 
     if (provider.includes("github") && account.username) return account.username;
     if (provider.includes("google") && account.emailAddress) {
-      // Google doesn't expose a handle — derive from email local part
       return account.emailAddress.split("@")[0].replace(/[^a-z0-9_]/gi, "_");
     }
     if (provider.includes("facebook") && account.username) return account.username;
@@ -30,7 +27,6 @@ function getOAuthUsername(clerkUser: ReturnType<typeof useUser>["user"]): string
     }
   }
 
-  // Fallback: email local part
   const email = clerkUser.primaryEmailAddress?.emailAddress ?? "";
   return email ? email.split("@")[0].replace(/[^a-z0-9_]/gi, "_") : clerkUser.id;
 }
@@ -64,6 +60,16 @@ function ProviderBadge({ provider }: { provider: string }) {
     >
       {icon} {label}
     </span>
+  );
+}
+
+// ── Camera icon overlay ───────────────────────────────────────────────────────
+function CameraIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+      <circle cx="12" cy="13" r="4"/>
+    </svg>
   );
 }
 
@@ -135,9 +141,16 @@ export default function ProfilePage() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [form, setForm] = useState<PatchUserRequest & { profileImg?: string; bannerImg?: string }>({});
+  const [form, setForm] = useState<PatchUserRequest>({});
+  const [profilePreview, setProfilePreview] = useState<string | null>(null);
+  const [bannerPreview, setBannerPreview] = useState<string | null>(null);
   const [loadingUser, setLoadingUser] = useState(true);
   const [loadingPosts, setLoadingPosts] = useState(true);
+  const [bannerHover, setBannerHover] = useState(false);
+  const [avatarHover, setAvatarHover] = useState(false);
+
+  const profileInputRef = useRef<HTMLInputElement>(null);
+  const bannerInputRef = useRef<HTMLInputElement>(null);
 
   const oauthUsername = getOAuthUsername(clerkUser);
   const provider = clerkUser?.externalAccounts?.[0]?.provider ?? "";
@@ -170,11 +183,22 @@ export default function ProfilePage() {
       fName: user.fname ?? "",
       lName: user.lName ?? "",
       bio: user.bio ?? "",
-      profileImg: "",
-      bannerImg: "",
     });
+    setProfilePreview(null);
+    setBannerPreview(null);
     setSaveError(null);
     setEditing(true);
+  }
+
+  function handleImageFile(
+    file: File,
+    setPreview: (url: string) => void,
+    field: "profileImg" | "bannerImg"
+  ) {
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    // Store the object URL in form; on real upload you'd convert to base64 or upload to storage
+    setForm((f) => ({ ...f, [field]: url }));
   }
 
   async function saveEdit() {
@@ -185,6 +209,8 @@ export default function ProfilePage() {
       const updated = await patchUser(form, userId, () => {});
       setUser(updated);
       setEditing(false);
+      setProfilePreview(null);
+      setBannerPreview(null);
     } catch (e: any) {
       setSaveError(e?.message ?? "Failed to save. Please try again.");
     } finally {
@@ -199,8 +225,42 @@ export default function ProfilePage() {
 
   const initials = (displayName ?? oauthUsername ?? "??").slice(0, 2).toUpperCase();
 
+  // Resolve which avatar src to show
+  const avatarSrc = editing
+    ? profilePreview || clerkUser?.imageUrl || null
+    : (user as any)?.profileImg || clerkUser?.imageUrl || null;
+
+  // Resolve banner src
+  const bannerSrc = editing
+    ? bannerPreview || (user as any)?.bannerImg || null
+    : (user as any)?.bannerImg || null;
+
   return (
     <PageShell title="Profile">
+      {/* Hidden file inputs */}
+      <input
+        ref={profileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleImageFile(file, setProfilePreview, "profileImg");
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={bannerInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleImageFile(file, setBannerPreview, "bannerImg");
+          e.target.value = "";
+        }}
+      />
+
       {/* ── Profile card ── */}
       <div
         className="rounded-2xl overflow-hidden mb-6"
@@ -209,35 +269,76 @@ export default function ProfilePage() {
         {/* Banner */}
         <div
           className="h-28 relative"
-          style={{ background: "linear-gradient(135deg, color-mix(in srgb, var(--primary) 40%, transparent), color-mix(in srgb, var(--primary) 10%, transparent))" }}
+          style={{
+            background: "linear-gradient(135deg, color-mix(in srgb, var(--primary) 40%, transparent), color-mix(in srgb, var(--primary) 10%, transparent))",
+            cursor: editing ? "pointer" : "default",
+          }}
+          onMouseEnter={() => editing && setBannerHover(true)}
+          onMouseLeave={() => setBannerHover(false)}
+          onClick={() => editing && bannerInputRef.current?.click()}
         >
-          {editing && form.bannerImg && (
-            <img src={form.bannerImg} alt="" className="absolute inset-0 w-full h-full object-cover" />
+          {bannerSrc && (
+            <img
+              src={bannerSrc}
+              alt=""
+              className="absolute inset-0 w-full h-full object-cover"
+              onError={(e) => (e.currentTarget.style.display = "none")}
+            />
           )}
-          {!editing && user && (
-            <img src={(user as any).bannerImg} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => (e.currentTarget.style.display = "none")} />
+          {/* Banner hover overlay */}
+          {editing && (
+            <div
+              className="absolute inset-0 flex flex-col items-center justify-center gap-1 transition-opacity duration-150"
+              style={{
+                opacity: bannerHover ? 1 : 0,
+                background: "rgba(0,0,0,0.45)",
+                color: "#fff",
+              }}
+            >
+              <CameraIcon />
+              <span className="text-xs font-medium">Change banner</span>
+            </div>
           )}
         </div>
 
         <div className="px-5 pb-5">
           {/* Avatar row */}
           <div className="-mt-10 mb-4 flex items-end justify-between">
+            {/* Avatar with hover overlay */}
             <div
               className="w-20 h-20 rounded-full flex items-center justify-center text-2xl font-semibold border-4 relative overflow-hidden"
               style={{
                 background: "color-mix(in srgb, var(--primary) 20%, var(--bg))",
                 color: "var(--primary)",
                 borderColor: "var(--bg)",
+                cursor: editing ? "pointer" : "default",
+                flexShrink: 0,
               }}
+              onMouseEnter={() => editing && setAvatarHover(true)}
+              onMouseLeave={() => setAvatarHover(false)}
+              onClick={() => editing && profileInputRef.current?.click()}
             >
               {initials}
-              {/* Show Clerk profile image if available */}
-              {clerkUser?.imageUrl && (
+              {avatarSrc && (
                 <img
-                  src={clerkUser.imageUrl}
+                  src={avatarSrc}
                   alt=""
                   className="absolute inset-0 w-full h-full object-cover"
                 />
+              )}
+              {/* Avatar hover overlay */}
+              {editing && (
+                <div
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 transition-opacity duration-150"
+                  style={{
+                    opacity: avatarHover ? 1 : 0,
+                    background: "rgba(0,0,0,0.5)",
+                    color: "#fff",
+                  }}
+                >
+                  <CameraIcon />
+                  <span className="text-[10px] font-medium leading-tight text-center px-1">Edit photo</span>
+                </div>
               )}
             </div>
 
@@ -254,7 +355,7 @@ export default function ProfilePage() {
             ) : (
               <div className="flex gap-2">
                 <button
-                  onClick={() => setEditing(false)}
+                  onClick={() => { setEditing(false); setProfilePreview(null); setBannerPreview(null); }}
                   className="px-4 py-1.5 text-sm rounded-lg transition-colors"
                   style={{ border: "1px solid var(--border)", color: "var(--fg-muted)", background: "var(--bg)" }}
                 >
@@ -302,7 +403,7 @@ export default function ProfilePage() {
           {/* ── Edit mode ── */}
           {editing && (
             <div className="flex flex-col gap-4 mt-2">
-              {/* Username — read-only, pulled from OAuth */}
+              {/* Username — read-only */}
               <div>
                 <label className="text-xs font-medium block mb-1" style={{ color: "var(--fg-muted)" }}>
                   Username
@@ -348,20 +449,6 @@ export default function ProfilePage() {
                 placeholder="Tell people a bit about yourself…"
                 multiline
                 maxLength={200}
-              />
-
-              <Field
-                label="Profile image URL"
-                value={form.profileImg ?? ""}
-                onChange={(v) => setForm((f) => ({ ...f, profileImg: v }))}
-                placeholder="https://example.com/photo.jpg"
-              />
-
-              <Field
-                label="Banner image URL"
-                value={form.bannerImg ?? ""}
-                onChange={(v) => setForm((f) => ({ ...f, bannerImg: v }))}
-                placeholder="https://example.com/banner.jpg"
               />
 
               {saveError && (
