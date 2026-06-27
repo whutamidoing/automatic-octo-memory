@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { getGroups, getUserMemberships } from "@/app/lib/group";
 import Group from "@/app/types/group";
+import NotificationsWidget from "@/app/components/NotificationsWidget";
 
 export default function RightSidebar() {
   const { getToken, userId } = useAuth();
@@ -33,6 +34,11 @@ export default function RightSidebar() {
       className="fixed right-0 top-0 h-full w-72 flex flex-col gap-5 px-4 py-5 overflow-y-auto z-20"
       style={{ background: "var(--bg)", borderLeft: "1px solid var(--border)" }}
     >
+      {/* Notifications widget */}
+      <NotificationsWidget />
+
+      <div style={{ height: 1, background: "var(--border)" }} />
+
       {/* Suggested groups */}
       <section>
         <div className="flex items-center justify-between mb-3">

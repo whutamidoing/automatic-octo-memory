@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@clerk/nextjs";
-import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
 const NAV_LINKS = [
@@ -34,15 +33,6 @@ const NAV_LINKS = [
     ),
   },
   {
-    href: "/notifications",
-    label: "Notifications",
-    icon: (active: boolean) => (
-      <svg viewBox="0 0 24 24" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.8} xmlns="http://www.w3.org/2000/svg">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
-      </svg>
-    ),
-  },
-  {
     href: "/profile",
     label: "Profile",
     icon: (active: boolean) => (
@@ -53,16 +43,38 @@ const NAV_LINKS = [
   },
 ];
 
+// ── Tiny client-side theme toggle (no next-themes needed) ─────────────────────
+function useThemeToggle() {
+  const [isDark, setIsDark] = useState(true); // default dark (matches layout className)
+
+  useEffect(() => {
+    // On mount: restore saved preference if it differs from the SSR default
+    let saved: string | null = null;
+    try { saved = localStorage.getItem("theme"); } catch {}
+    const preferDark = saved ? saved === "dark" : true; // default dark
+    document.documentElement.classList.toggle("dark", preferDark);
+    document.documentElement.classList.toggle("light", !preferDark);
+    setIsDark(preferDark);
+  }, []);
+
+  function toggle() {
+    const html = document.documentElement;
+    const next = !isDark;
+    html.classList.toggle("dark", next);
+    html.classList.toggle("light", !next);
+    setIsDark(next);
+    try { localStorage.setItem("theme", next ? "dark" : "light"); } catch {}
+  }
+
+  return { isDark, toggle };
+}
+
 export default function NavBar() {
   const pathname = usePathname();
   const { userId, signOut } = useAuth();
-  const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  const { isDark, toggle } = useThemeToggle();
 
-  useEffect(() => setMounted(true), []);
   if (!userId) return null;
-
-  const isDark = resolvedTheme === "dark";
 
   return (
     <aside
@@ -108,16 +120,16 @@ export default function NavBar() {
       {/* Bottom controls */}
       <div className="px-3 pb-5 flex flex-col gap-0.5">
         <button
-          onClick={() => setTheme(isDark ? "light" : "dark")}
+          onClick={toggle}
           className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm w-full transition-all"
           style={{ color: "var(--fg-muted)" }}
           onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-subtle)")}
           onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
         >
           <span className="w-5 h-5">
-            {mounted ? (isDark ? <SunIcon /> : <MoonIcon />) : <SunIcon />}
+            {isDark ? <SunIcon /> : <MoonIcon />}
           </span>
-          {mounted ? (isDark ? "Light mode" : "Dark mode") : "Toggle theme"}
+          {isDark ? "Light mode" : "Dark mode"}
         </button>
         <button
           onClick={() => signOut()}

@@ -4,7 +4,13 @@ import { useAuth } from "@clerk/nextjs";
 import PageShell from "@/app/components/PageShell";
 import Avatar from "@/app/components/Avatar";
 import { getUsers } from "@/app/lib/user";
-import { sendFriendRequest, getUsersFriends } from "@/app/lib/friend";
+import {
+  sendFriendRequest,
+  getUsersFriends,
+  getUserFriendRequests,
+  acceptFriendRequest,
+  deleteFriend,
+} from "@/app/lib/friend";
 import { getGroups, getUserMemberships, followGroup } from "@/app/lib/group";
 import Link from "next/link";
 import User from "@/app/types/user";
@@ -23,6 +29,8 @@ export default function ExplorePage() {
   const [users, setUsers] = useState<User[]>([]);
   const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
   const [pendingSent, setPendingSent] = useState<Set<string>>(new Set());
+  // Incoming requests: map from senderId → Friend record
+  const [incomingRequests, setIncomingRequests] = useState<Map<string, Friend>>(new Map());
 
   // Groups state
   const [allGroups, setAllGroups] = useState<Group[]>([]);
@@ -34,9 +42,10 @@ export default function ExplorePage() {
     (async () => {
       try {
         const token = await getToken();
-        const [u, f, g, m] = await Promise.allSettled([
-          getUsers(),
+        const [u, f, fr, g, m] = await Promise.allSettled([
+          getUsers(token),
           getUsersFriends(token).catch(() => []),
+          getUserFriendRequests(token).catch(() => []),
           getGroups(token),
           getUserMemberships(userId, token).catch(() => []),
         ]);
@@ -52,6 +61,13 @@ export default function ExplorePage() {
               .filter(Boolean)
           );
           setFriendIds(ids);
+        }
+        if (fr.status === "fulfilled") {
+          const map = new Map<string, Friend>();
+          (Array.isArray(fr.value) ? fr.value : []).forEach((req: Friend) => {
+            if (req.otherUser?.id) map.set(req.otherUser.id, req);
+          });
+          setIncomingRequests(map);
         }
         if (g.status === "fulfilled") {
           setAllGroups(Array.isArray(g.value) ? g.value : []);
@@ -80,6 +96,39 @@ export default function ExplorePage() {
     }
   }
 
+  async function handleAccept(user: User) {
+    const req = incomingRequests.get(user.id);
+    if (!req || !userId) return;
+    try {
+      const token = await getToken();
+      await acceptFriendRequest({ receiverId: userId, status: "ACCEPTED" }, req.id, token);
+      setFriendIds((prev) => new Set([...prev, user.id]));
+      setIncomingRequests((prev) => {
+        const next = new Map(prev);
+        next.delete(user.id);
+        return next;
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  async function handleDecline(user: User) {
+    const req = incomingRequests.get(user.id);
+    if (!req) return;
+    try {
+      const token = await getToken();
+      await deleteFriend(req.id, token);
+      setIncomingRequests((prev) => {
+        const next = new Map(prev);
+        next.delete(user.id);
+        return next;
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
   async function handleJoinGroup(group: Group) {
     setJoiningId(group.id);
     try {
@@ -93,13 +142,18 @@ export default function ExplorePage() {
     }
   }
 
-  const q = search.toLowerCase();
+  // Support @handle search: strip leading @ if present
+  const rawQ = search.trim();
+  const q = rawQ.startsWith("@") ? rawQ.slice(1).toLowerCase() : rawQ.toLowerCase();
+
   const filteredUsers = users.filter((u) =>
-    !q || u.userName.toLowerCase().includes(q) ||
+    !q ||
+    u.userName.toLowerCase().includes(q) ||
     `${u.fname ?? ""} ${u.lName ?? ""}`.toLowerCase().includes(q)
   );
   const filteredGroups = allGroups.filter((g) =>
-    !q || g.groupName.toLowerCase().includes(q) ||
+    !q ||
+    g.groupName.toLowerCase().includes(q) ||
     g.description?.toLowerCase().includes(q) ||
     g.groupThemes?.some((t) => t.toLowerCase().includes(q))
   );
@@ -124,7 +178,11 @@ export default function ExplorePage() {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder={tab === "groups" ? "Search groups by name or interest…" : "Search people by username…"}
+          placeholder={
+            tab === "groups"
+              ? "Search groups by name or interest…"
+              : "Search by @username or name…"
+          }
           className="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl focus:outline-none"
           style={{
             background: "var(--bg-subtle)",
@@ -164,7 +222,7 @@ export default function ExplorePage() {
       ) : tab === "groups" ? (
         filteredGroups.length === 0 ? (
           <EmptyState
-            message={q ? `No groups matching "${q}"` : "No groups found yet."}
+            message={q ? `No groups matching "${rawQ}"` : "No groups found yet."}
             sub="Try a different search or create your own group."
           />
         ) : (
@@ -182,8 +240,8 @@ export default function ExplorePage() {
         )
       ) : filteredUsers.length === 0 ? (
         <EmptyState
-          message={q ? `No people matching "${q}"` : "No users found."}
-          sub="Try searching by username."
+          message={q ? `No people matching "${rawQ}"` : "No users found."}
+          sub={tab === "people" ? "Try searching by @username." : undefined}
         />
       ) : (
         <div className="flex flex-col gap-2">
@@ -193,7 +251,10 @@ export default function ExplorePage() {
               user={user}
               isFriend={friendIds.has(user.id)}
               isPending={pendingSent.has(user.id)}
+              hasIncoming={incomingRequests.has(user.id)}
               onAdd={() => handleAddFriend(user)}
+              onAccept={() => handleAccept(user)}
+              onDecline={() => handleDecline(user)}
             />
           ))}
         </div>
@@ -218,7 +279,6 @@ function GroupRow({
       className="flex items-center gap-4 p-4 rounded-2xl transition-all"
       style={{ background: "var(--bg)", border: "1px solid var(--border)" }}
     >
-      {/* Avatar */}
       <div
         className="w-12 h-12 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0 overflow-hidden"
         style={{ background: "var(--primary-subtle)", color: "var(--primary)" }}
@@ -228,7 +288,6 @@ function GroupRow({
           : group.groupName.slice(0, 2).toUpperCase()}
       </div>
 
-      {/* Info */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <Link
@@ -268,7 +327,6 @@ function GroupRow({
         </div>
       </div>
 
-      {/* Action */}
       {!isMember && (
         <button
           onClick={onJoin}
@@ -287,35 +345,69 @@ function PersonRow({
   user,
   isFriend,
   isPending,
+  hasIncoming,
   onAdd,
+  onAccept,
+  onDecline,
 }: {
   user: User;
   isFriend: boolean;
   isPending: boolean;
+  hasIncoming: boolean;
   onAdd: () => void;
+  onAccept: () => void;
+  onDecline: () => void;
 }) {
   return (
     <div
       className="flex items-center gap-3 p-3 rounded-xl"
-      style={{ background: "var(--bg)", border: "1px solid var(--border)" }}
+      style={{
+        background: hasIncoming ? "var(--primary-subtle)" : "var(--bg)",
+        border: `1px solid ${hasIncoming ? "var(--primary)" : "var(--border)"}`,
+      }}
     >
       <Avatar userName={user.userName} profileImg={user.profileImg} size="md" />
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium" style={{ color: "var(--fg)" }}>{user.userName}</p>
+        <p className="text-sm font-medium" style={{ color: "var(--fg)" }}>
+          @{user.userName}
+        </p>
         {(user.fname || user.lName) && (
           <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
             {`${user.fname ?? ""} ${user.lName ?? ""}`.trim()}
           </p>
         )}
+        {hasIncoming && (
+          <p className="text-[10px] mt-0.5 font-medium" style={{ color: "var(--primary)" }}>
+            Sent you a friend request
+          </p>
+        )}
       </div>
+
       {isFriend ? (
         <span className="text-xs" style={{ color: "var(--fg-muted)" }}>Friends</span>
+      ) : hasIncoming ? (
+        <div className="flex gap-2 flex-shrink-0">
+          <button
+            onClick={onAccept}
+            className="text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity hover:opacity-90"
+            style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
+          >
+            Accept
+          </button>
+          <button
+            onClick={onDecline}
+            className="text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity hover:opacity-80"
+            style={{ background: "var(--bg-subtle)", border: "1px solid var(--border)", color: "var(--fg-muted)" }}
+          >
+            Decline
+          </button>
+        </div>
       ) : isPending ? (
-        <span className="text-xs" style={{ color: "var(--fg-muted)" }}>Requested</span>
+        <span className="text-xs flex-shrink-0" style={{ color: "var(--fg-muted)" }}>Requested</span>
       ) : (
         <button
           onClick={onAdd}
-          className="text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity hover:opacity-90"
+          className="text-xs px-3 py-1.5 rounded-lg font-medium transition-opacity hover:opacity-90 flex-shrink-0"
           style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
         >
           Add

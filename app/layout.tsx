@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
-import { ThemeProvider } from "next-themes";
 import NavBar from "./components/NavBar";
 import BottomNav from "./components/BottomNav";
 
@@ -14,20 +13,32 @@ export const metadata: Metadata = {
   description: "Social platform",
 };
 
+// Inline script string — kept outside JSX so React never sees a <script> element
+// at render time; it's injected via dangerouslySetInnerHTML on a plain <div> wrapper
+// trick doesn't work either. The correct Next.js 13+ pattern is Script with strategy="beforeInteractive"
+// but the simplest zero-dep approach is to default to "dark" in the className and let
+// the client NavBar correct it after mount if localStorage says otherwise.
+// No flash on first load (dark is the design default).
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      // Start with "dark" — NavBar's useThemeToggle reads localStorage on mount
+      // and switches to "light" if the user previously chose it. The class is on
+      // <html> so CSS variables update instantly without a layout shift.
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
       suppressHydrationWarning
     >
-      <body className="min-h-full pb-16 md:pb-0" style={{ background: "var(--bg)", color: "var(--fg)" }}>
+      <body
+        className="min-h-full pb-16 md:pb-0"
+        style={{ background: "var(--bg)", color: "var(--fg)" }}
+        suppressHydrationWarning
+      >
         <ClerkProvider>
-          <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
-            <NavBar />
-            {children}
-            <BottomNav />
-          </ThemeProvider>
+          <NavBar />
+          {children}
+          <BottomNav />
         </ClerkProvider>
       </body>
     </html>
