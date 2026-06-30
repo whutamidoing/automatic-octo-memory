@@ -11,6 +11,9 @@ type DeleteImageProps = {
 };
 
 export const uploadImage = async ({ file, bucket, path }: UploadImageProps) => {
+  console.log("UPLOADING IMAGE");
+  console.log(file);
+
   const { data, error } = await supabase.storage
     .from(bucket)
     .upload(path, file, {
