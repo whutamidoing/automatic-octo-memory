@@ -5,6 +5,10 @@ type UploadImageProps = {
   bucket: string;
   path: string;
 };
+type DeleteImageProps = {
+  path: string;
+  bucket: string;
+};
 
 export const uploadImage = async ({ file, bucket, path }: UploadImageProps) => {
   const { data, error } = await supabase.storage
@@ -18,6 +22,17 @@ export const uploadImage = async ({ file, bucket, path }: UploadImageProps) => {
     return null;
   }
 
+  const { data: publicUrl } = supabase.storage.from(bucket).getPublicUrl(path);
+
+  return publicUrl.publicUrl;
+};
+
+export const deleteImage = async ({ path, bucket }: DeleteImageProps) => {
+  const { data, error } = await supabase.storage.from(bucket).remove([path]);
+  if (error) {
+    console.error(error);
+    return null;
+  }
   const { data: publicUrl } = supabase.storage.from(bucket).getPublicUrl(path);
 
   return publicUrl.publicUrl;

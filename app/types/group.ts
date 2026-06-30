@@ -1,9 +1,9 @@
 export default interface Group {
-  id: number | undefined;
-  groupName: string | null | undefined;
-  description: string | null | undefined;
-  groupImg: string | null | undefined;
-  bannerImg: string | null | undefined;
+  id: number;
+  groupName: string;
+  description: string;
+  groupImg: string;
+  bannerImg: string;
   groupThemes: string[];
   populationCount: number;
   isFollowed: boolean;
