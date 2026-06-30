@@ -8,16 +8,13 @@ export type PatchUserRequest = {
   bio?: string;
   profileImg?: string;
   bannerImg?: string;
+  userName?: string;
 };
 
 function cleanObject<T extends Record<string, any>>(obj: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(obj).filter(([_, value]) => {
-      return (
-        value !== undefined &&
-        value !== null &&
-        !(typeof value === "string" && value.trim() === "")
-      );
+      return value !== undefined && value !== null;
     }),
   ) as Partial<T>;
 }
@@ -50,7 +47,6 @@ export async function postUser(request: {
   userName: string;
 }) {
   try {
-    console.log("Posting User");
     const res = await fetch(`${BACKEND}/api/user`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -67,16 +63,21 @@ export async function patchUser(
   request: PatchUserRequest,
   id: string,
   dispatch: any,
+  token?: string | null,
 ) {
   try {
-    console.log("PATCH PAYLOAD:", request);
     const cleanRequest = cleanObject(request);
+    console.log("PATCH PAYLOAD:", cleanRequest);
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers["Authorization"] = `Bearer ${token}`;
     const res = await fetch(`${BACKEND}/api/user/${id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(cleanRequest),
     });
     if (!res.ok) {
+      const text = await res.text();
+      console.error("PATCH USER RESPONSE:", res.status, text);
       if (res.status === 404) throw new Error("User not found");
       throw new Error("Failed to update user");
     }

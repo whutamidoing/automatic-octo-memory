@@ -16,4 +16,5 @@ export default interface Post {
   status: "published" | "draft" | "archived";
   likesCount: number;
   isLiked: boolean;
+  commentsCount?: number;
 }

@@ -1,3 +1,13 @@
+/**
+ * Generic proxy route: /api/proxy/[...path]
+ *
+ * Any request to /api/proxy/user, /api/proxy/friend, /api/proxy/group, etc.
+ * is forwarded to the backend, preserving method, headers, and body.
+ *
+ * This fixes the CORS error — the browser only talks to your own domain,
+ * and this server-side route forwards to the external API.
+ */
+
 import { NextRequest, NextResponse } from "next/server";
 
 const BACKEND = "https://probable-guacamole-alpha.vercel.app";
@@ -9,9 +19,11 @@ async function handler(
   const { path } = await context.params;
   const slug = path.join("/");
 
+  // Forward query string too
   const search = req.nextUrl.search ?? "";
   const targetUrl = `${BACKEND}/api/${slug}${search}`;
 
+  // Forward headers, but strip host so the backend sees its own host
   const headers = new Headers();
   req.headers.forEach((value, key) => {
     if (key.toLowerCase() !== "host") {
@@ -19,6 +31,7 @@ async function handler(
     }
   });
 
+  // Forward body for POST/PATCH/PUT (not for GET/DELETE)
   const hasBody = ["POST", "PATCH", "PUT"].includes(req.method);
   const body = hasBody ? await req.text() : undefined;
 

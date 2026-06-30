@@ -17,7 +17,13 @@ export default function Home() {
       setLoading(true);
       const token = await getToken();
       const userFeed = await getPosts(token);
-      setFeed(Array.isArray(userFeed) ? userFeed : []);
+      // Sort newest first
+      const sorted = Array.isArray(userFeed)
+        ? [...userFeed].sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          )
+        : [];
+      setFeed(sorted);
     } catch (err) {
       console.error("FETCH POSTS ERROR:", err);
     } finally {
@@ -67,11 +73,7 @@ export default function Home() {
           <div className="flex flex-col gap-4">
             {loading ? (
               [...Array(3)].map((_, i) => (
-                <div
-                  key={i}
-                  className="h-48 rounded-2xl animate-pulse"
-                  style={{ background: "var(--bg-subtle)" }}
-                />
+                <div key={i} className="h-48 rounded-2xl animate-pulse" style={{ background: "var(--bg-subtle)" }} />
               ))
             ) : feed.length === 0 ? (
               <div className="text-center py-16">
