@@ -249,7 +249,6 @@ function FriendListModal({
 
 export default function ProfilePage() {
   const { userId, getToken } = useAuth();
-  const { user: clerkUser } = useUser();
 
   const [user, setUser] = useState<User | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -309,7 +308,7 @@ export default function ProfilePage() {
   function startEdit() {
     if (!user) return;
     setForm({
-      fName: user.fname ?? "",
+      fName: user.fName ?? "",
       lName: user.lName ?? "",
       bio: user.bio ?? "",
       userName: user.userName ?? "",
@@ -394,15 +393,15 @@ export default function ProfilePage() {
   }
 
   const displayName =
-    user?.fname && user?.lName
-      ? `${user.fname} ${user.lName}`
-      : user?.fname || user?.userName || "";
+    user?.fName && user?.lName
+      ? `${user.fName} ${user.lName}`
+      : user?.fName || user?.userName || "";
 
   const initials = (displayName || "??").slice(0, 2).toUpperCase();
 
   const rawAvatarSrc = editing
-    ? profilePreview || (user as any)?.profileImg || clerkUser?.imageUrl || null
-    : (user as any)?.profileImg || clerkUser?.imageUrl || null;
+    ? profilePreview || (user as any)?.profileImg || user?.profileImg || null
+    : (user as any)?.profileImg || user?.profileImg || null;
   const avatarSrc = safeImg(rawAvatarSrc);
 
   const rawBannerSrc = editing
@@ -590,7 +589,9 @@ export default function ProfilePage() {
                   className="text-lg font-semibold"
                   style={{ color: "var(--fg)" }}
                 >
-                  {displayName}
+                  {`${user?.fName} ${user?.lName}` ||
+                    user?.userName ||
+                    "Unknown User"}
                 </h2>
                 <p
                   className="text-sm mt-0.5"

@@ -4,7 +4,7 @@ export default interface User {
   userName: string;
   profileImg: string;
   banner: string;
-  fname: string;
+  fName: string;
   lName: string;
   bio: string;
   //   friends: Array<string>;
