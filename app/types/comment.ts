@@ -13,4 +13,6 @@ export default interface Comment {
 
   likesCount: number;
   isLiked: boolean;
+
+  replies: Comment[];
 }

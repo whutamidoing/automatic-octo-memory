@@ -12,18 +12,30 @@ export async function getPosts(token: any) {
 export async function getPost(id: string, token: any) {
   const res = await fetch(`${PROXY}/post/${id}`, {
     method: "GET",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
   });
-  if (!res.ok) throw new Error(res.status === 404 ? "Post not found" : "Failed to fetch post");
+  if (!res.ok)
+    throw new Error(
+      res.status === 404 ? "Post not found" : "Failed to fetch post",
+    );
   return res.json();
 }
 
 export async function getPostsByAuthor(id: string, token: any) {
   const res = await fetch(`${PROXY}/post?authorId=${id}`, {
     method: "GET",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
   });
-  if (!res.ok) throw new Error(res.status === 404 ? "Post not found" : "Failed to fetch posts");
+  if (!res.ok)
+    throw new Error(
+      res.status === 404 ? "Post not found" : "Failed to fetch posts",
+    );
   return res.json();
 }
 
@@ -36,12 +48,16 @@ export async function postPost(
     status: string;
     authorId: string;
     groupId?: number;
+    parentId?: number;
   },
   token: any,
 ) {
   const res = await fetch(`${PROXY}/post`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify(request),
   });
   return res.json();
@@ -50,7 +66,10 @@ export async function postPost(
 export async function deletePost(id: number, token: any) {
   const res = await fetch(`${PROXY}/post/${id}`, {
     method: "DELETE",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
   });
   return res.json();
 }
@@ -69,17 +88,30 @@ export async function patchPost(
 ) {
   const res = await fetch(`${PROXY}/post/${id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify(request),
   });
-  if (!res.ok) throw new Error(res.status === 404 ? "Post not found" : "Failed to patch post");
+  if (!res.ok)
+    throw new Error(
+      res.status === 404 ? "Post not found" : "Failed to patch post",
+    );
   return res.json();
 }
 
-export async function likePost(request: { type: string }, token: any, id: number) {
+export async function likePost(
+  request: { type: string },
+  token: any,
+  id: number,
+) {
   const res = await fetch(`${PROXY}/post/${id}/likes`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify(request),
   });
   return res.json();
