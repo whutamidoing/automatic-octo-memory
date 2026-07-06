@@ -222,7 +222,7 @@ export default function GroupDetailPage() {
 
   const [group, setGroup] = useState<Group | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
-  const [members, setMembers] = useState<Member[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
   const [friends, setFriends] = useState<Friend[]>([]);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
@@ -308,9 +308,9 @@ export default function GroupDetailPage() {
       const token = await getToken();
       const raw = await getGroupMembers(id, token);
       console.log("RAW MEMBERS RESPONSE:", JSON.stringify(raw).slice(0, 500));
-      const normalised = normaliseMembers(raw);
-      console.log("NORMALISED MEMBERS:", normalised);
-      setMembers(normalised);
+      // const normalised = normaliseMembers(raw);
+      // console.log("NORMALISED MEMBERS:", normalised);
+      setMembers(raw);
       setMembersLoaded(true);
     } catch (e) {
       console.error("loadMembers error:", e);
@@ -1309,15 +1309,15 @@ export default function GroupDetailPage() {
           ) : (
             <div className="flex flex-col gap-0">
               {members.map((m) => {
-                const imgSrc = safeImg(m.profileImg);
-                const isMe = m.id === userId;
+                const isMe = m.memberId === userId;
+                console.log("member", m);
                 return (
                   <div
-                    key={m.id}
+                    key={m.memberId}
                     className="flex items-center gap-3 py-3"
                     style={{ borderBottom: "1px solid var(--border)" }}
                   >
-                    <a href={`/user/${m.id}`} className="shrink-0">
+                    <a href={`/user/${m.memberId}`} className="shrink-0">
                       <div
                         className="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-sm font-bold relative"
                         style={{
@@ -1327,11 +1327,11 @@ export default function GroupDetailPage() {
                         }}
                       >
                         <span>
-                          {(m.userName ?? "?").slice(0, 2).toUpperCase()}
+                          {(m.member.userName ?? "?").slice(0, 2).toUpperCase()}
                         </span>
-                        {imgSrc && (
+                        {m.member.profileImg && (
                           <img
-                            src={imgSrc}
+                            src={m.member.profileImg}
                             alt=""
                             className="absolute inset-0 w-full h-full object-cover"
                             onError={(e) => {
@@ -1342,14 +1342,14 @@ export default function GroupDetailPage() {
                       </div>
                     </a>
                     <a
-                      href={`/user/${m.id}`}
+                      href={`/user/${m.memberId}`}
                       className="flex-1 hover:underline"
                     >
                       <span
                         className="text-sm font-medium"
                         style={{ color: "var(--fg)" }}
                       >
-                        @{m.userName}
+                        @{m.member.userName}
                       </span>
                       {isMe && (
                         <span
@@ -1362,8 +1362,8 @@ export default function GroupDetailPage() {
                     </a>
                     {group.isAdmin && !isMe && (
                       <button
-                        onClick={() => handleKick(m.id)}
-                        disabled={kicking === m.id}
+                        onClick={() => handleKick(m.memberId)}
+                        disabled={kicking === m.memberId}
                         className="text-xs px-2.5 py-1 rounded-lg disabled:opacity-40"
                         style={{
                           background:
@@ -1373,7 +1373,7 @@ export default function GroupDetailPage() {
                             "1px solid color-mix(in srgb, #ef4444 25%, transparent)",
                         }}
                       >
-                        {kicking === m.id ? "…" : "Kick"}
+                        {kicking === m.memberId ? "…" : "Kick"}
                       </button>
                     )}
                   </div>

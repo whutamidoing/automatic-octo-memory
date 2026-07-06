@@ -5,7 +5,10 @@ export async function getPosts(token: any) {
     method: "GET",
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) throw new Error("Failed to fetch posts");
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Failed to fetch posts (${res.status} ${res.statusText})${body ? `: ${body}` : ""}`);
+  }
   return res.json();
 }
 

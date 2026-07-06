@@ -44,6 +44,10 @@ async function handler(
 
     const data = await upstream.text();
 
+    if (!upstream.ok) {
+      console.error(`[proxy] ${req.method} ${targetUrl} -> ${upstream.status} ${upstream.statusText}: ${data.slice(0, 500)}`);
+    }
+
     return new NextResponse(data, {
       status: upstream.status,
       headers: { "Content-Type": upstream.headers.get("Content-Type") ?? "application/json" },

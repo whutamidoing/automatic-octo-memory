@@ -71,7 +71,7 @@ export default function NotificationsPage() {
   const { getToken, userId } = useAuth();
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<"all" | NotifKind>("all");
+  const [filter, setFilter] = useState<"all" | "friend_request" | "mention">("all");
 
   useEffect(() => {
     if (!userId) return;
@@ -225,13 +225,10 @@ export default function NotificationsPage() {
     setNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
   }
 
-  const FILTER_TABS: { key: "all" | NotifKind; label: string }[] = [
+  const FILTER_TABS: { key: "all" | "friend_request" | "mention"; label: string }[] = [
     { key: "all", label: "All" },
     { key: "friend_request", label: "Friend requests" },
-    { key: "post_like", label: "Likes" },
-    { key: "comment", label: "Comments" },
     { key: "mention", label: "Mentions" },
-    { key: "group_post", label: "Groups" },
   ];
 
   const visible = filter === "all" ? notifs : notifs.filter((n) => n.kind === filter);
