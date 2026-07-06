@@ -1006,7 +1006,6 @@ export default function GroupDetailPage() {
             {/* Image upload */}
             <button
               onClick={() => composerImageRef.current?.click()}
-              disabled={imageUploading}
               className="p-2 rounded-full transition-colors disabled:opacity-40"
               style={{ color: "var(--primary)" }}
               onMouseEnter={(e) =>
