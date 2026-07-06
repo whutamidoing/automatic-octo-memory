@@ -172,6 +172,7 @@ function CommentItem({
   onSubmitReply,
   replySubmitting,
   setReplyingTo,
+  replies,
 }: {
   c: Comment;
   user?: User;
@@ -182,12 +183,14 @@ function CommentItem({
   onSubmitReply: (id: number) => void;
   replySubmitting: boolean;
   setReplyingTo: (v: number | null) => void;
+  replies: Comment[];
 }) {
   const [liked, setLiked] = useState(c.isLiked ?? false);
   const [count, setCount] = useState(c.likesCount ?? 0);
+  const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="flex gap-2.5 items-start">
+    <div className="flex gap-2.5 items-start pt-2">
       <a href={`/user/${c.commenterId}`}>
         <Avatar
           userName={c.commenter.userName}
@@ -236,6 +239,13 @@ function CommentItem({
           >
             Reply
           </button>
+          {replies.length > 0 && (
+            <button onClick={() => setExpanded(!expanded)} className="text-xs">
+              {expanded
+                ? `Hide ${replies.length} repl${replies.length > 1 ? "ies" : "y"}`
+                : `Show ${replies.length} repl${replies.length > 1 ? "ies" : "y"}`}
+            </button>
+          )}
         </div>
         {/* Reply box */}
         {replyingTo === c.id && (
@@ -288,6 +298,25 @@ function CommentItem({
             </div>
           </div>
         )}
+        {expanded &&
+          replies &&
+          replies.map((reply: Comment, i) => {
+            return (
+              <CommentItem
+                key={i}
+                c={reply}
+                user={user}
+                onReply={(id) => setReplyingTo(replyingTo === id ? null : id)}
+                replyingTo={replyingTo}
+                replyText={replyText}
+                setReplyText={setReplyText}
+                onSubmitReply={onSubmitReply}
+                replySubmitting={replySubmitting}
+                setReplyingTo={setReplyingTo}
+                replies={reply.replies || []}
+              />
+            );
+          })}
       </div>
     </div>
   );
@@ -329,6 +358,7 @@ function CommentSection({
         setUser(userRes);
         const arr = Array.isArray(data) ? data : [];
         setComments(arr);
+        console.log(arr);
         onCommentCountChange(arr.length);
       } catch (e: any) {
         if (!e?.message?.includes("not found")) console.error(e);
@@ -354,6 +384,7 @@ function CommentSection({
       content: content.trim(),
       createdAt: new Date(),
       likesCount: 0,
+      parentId: _parentId ?? null,
       replies: [],
       isLiked: false,
     };
@@ -554,29 +585,8 @@ function CommentSection({
                   onSubmitReply={(id) => submitComment(replyText, id)}
                   replySubmitting={replySubmitting}
                   setReplyingTo={setReplyingTo}
+                  replies={c.replies || []}
                 />
-                {c.replies && (
-                  <div className="flex flex-col gap-3 pl-9 mt-1">
-                    {c.replies.map((reply: Comment, i) => {
-                      return (
-                        <CommentItem
-                          key={i}
-                          c={reply}
-                          user={user}
-                          onReply={(id) =>
-                            setReplyingTo(replyingTo === id ? null : id)
-                          }
-                          replyingTo={replyingTo}
-                          replyText={replyText}
-                          setReplyText={setReplyText}
-                          onSubmitReply={(id) => submitComment(replyText, id)}
-                          replySubmitting={replySubmitting}
-                          setReplyingTo={setReplyingTo}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
               </div>
             ))}
         </div>
