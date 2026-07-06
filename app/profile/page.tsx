@@ -292,7 +292,11 @@ export default function ProfilePage() {
           ]);
         if (userData.status === "fulfilled") setUser(userData.value);
         if (postsData.status === "fulfilled")
-          setPosts(Array.isArray(postsData.value) ? postsData.value : []);
+          setPosts(
+            Array.isArray(postsData.value)
+              ? [...postsData.value].reverse()
+              : [],
+          );
         if (friendsData.status === "fulfilled")
           setFriends(Array.isArray(friendsData.value) ? friendsData.value : []);
         if (groupsData.status === "fulfilled")
