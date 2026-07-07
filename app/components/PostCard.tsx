@@ -3,8 +3,14 @@ import { useState, useEffect, useRef } from "react";
 import Post from "@/app/types/post";
 import Comment from "@/app/types/comment";
 import Avatar from "./Avatar";
+import MentionText from "./MentionText";
 import { likePost } from "@/app/lib/post";
-import { getPostComments, postComment } from "@/app/lib/comment";
+import { getPostComments, postComment, patchComment, deleteComment, likeComment } from "@/app/lib/comment";
+import { loadGroupDirectory } from "@/app/lib/groupDirectory";
+import { getGroupMembers } from "@/app/lib/group";
+import { getUsersFriends } from "@/app/lib/friend";
+import { mapMembersToMentionUsers, mapFriendsToMentionUsers, MentionUser } from "@/app/lib/mentionDirectory";
+import MentionTextarea from "./MentionTextarea";
 import { useAuth } from "@clerk/nextjs";
 import { getUser } from "../lib/user";
 import User from "../types/user";
@@ -15,6 +21,45 @@ function timeAgo(date: Date) {
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
   return `${Math.floor(seconds / 86400)}d ago`;
+}
+
+// ── Comment tree helpers — comments can nest replies arbitrarily deep, so
+// counting/editing/inserting all need to walk the whole tree, not just the
+// top level. ──────────────────────────────────────────────────────────────
+function countAllComments(list: Comment[] | undefined | null): number {
+  if (!list || list.length === 0) return 0;
+  return list.reduce(
+    (sum, c) => sum + 1 + countAllComments(c.replies),
+    0,
+  );
+}
+
+function insertReplyInTree(
+  list: Comment[],
+  parentId: number,
+  reply: Comment,
+): Comment[] {
+  return list.map((c) => {
+    if (c.id === parentId) {
+      return { ...c, replies: [reply, ...(c.replies || [])] };
+    }
+    return { ...c, replies: insertReplyInTree(c.replies || [], parentId, reply) };
+  });
+}
+
+// Finds the comment with the given id anywhere in the tree and replaces it
+// with the result of `updater`. Returning null from `updater` deletes it.
+function updateCommentInTree(
+  list: Comment[],
+  id: number,
+  updater: (c: Comment) => Comment | null,
+): Comment[] {
+  return list
+    .map((c) => {
+      if (c.id === id) return updater(c);
+      return { ...c, replies: updateCommentInTree(c.replies || [], id, updater) };
+    })
+    .filter((c): c is Comment => c !== null);
 }
 
 function getSavedIds(userId: string): Set<number> {
@@ -161,10 +206,104 @@ function ShareModal({ post, onClose }: { post: Post; onClose: () => void }) {
   );
 }
 
+// ── Small inline icons for comment actions ────────────────────────────────────
+function HeartIcon({ filled }: { filled: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth={1.8}
+      className="w-3.5 h-3.5"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"
+      />
+    </svg>
+  );
+}
+function ReplyIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      className="w-3.5 h-3.5"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9 17 4 12m0 0 5-5m-5 5h11a4 4 0 0 1 4 4v1"
+      />
+    </svg>
+  );
+}
+function ChevronIcon({ expanded }: { expanded: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      className="w-3.5 h-3.5 transition-transform"
+      style={{ transform: expanded ? "rotate(180deg)" : "none" }}
+    >
+      <path strokeLinecap="round" strokeLinejoin="round" d="m19 9-7 7-7-7" />
+    </svg>
+  );
+}
+function PencilIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      className="w-3.5 h-3.5"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M16.862 4.487a2.06 2.06 0 1 1 2.914 2.914L7.5 19.674 3 21l1.326-4.5L16.862 4.487Z"
+      />
+    </svg>
+  );
+}
+function KebabIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5">
+      <circle cx="12" cy="5" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="12" cy="19" r="1.6" />
+    </svg>
+  );
+}
+function TrashIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      className="w-3.5 h-3.5"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.166L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.11 48.11 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"
+      />
+    </svg>
+  );
+}
+
 // ── Single Comment ────────────────────────────────────────────────────────────
 function CommentItem({
   c,
   user,
+  currentUserId,
   onReply,
   replyingTo,
   replyText,
@@ -173,9 +312,13 @@ function CommentItem({
   replySubmitting,
   setReplyingTo,
   replies,
+  onEdit,
+  onDelete,
+  mentionUsers,
 }: {
   c: Comment;
   user?: User;
+  currentUserId?: string | null;
   onReply: (id: number) => void;
   replyingTo: number | null;
   replyText: string;
@@ -184,10 +327,61 @@ function CommentItem({
   replySubmitting: boolean;
   setReplyingTo: (v: number | null) => void;
   replies: Comment[];
+  onEdit: (id: number, content: string) => void;
+  onDelete: (id: number) => void;
+  mentionUsers: MentionUser[];
 }) {
+  const { getToken } = useAuth();
   const [liked, setLiked] = useState(c.isLiked ?? false);
   const [count, setCount] = useState(c.likesCount ?? 0);
+  const [likeBusy, setLikeBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editText, setEditText] = useState(c.content);
+  const [showMenu, setShowMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const isOwnComment = !!currentUserId && c.commenterId === currentUserId;
+
+  useEffect(() => {
+    if (!showMenu) return;
+    function handler(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node))
+        setShowMenu(false);
+    }
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [showMenu]);
+
+  function saveEdit() {
+    const trimmed = editText.trim();
+    if (!trimmed || trimmed === c.content) {
+      setIsEditing(false);
+      setEditText(c.content);
+      return;
+    }
+    onEdit(c.id, trimmed);
+    setIsEditing(false);
+  }
+
+  // Persist the like to the server — previously this only flipped local
+  // state, so a heart on a comment/reply reset itself the next time the
+  // comment tree was reloaded from the API instead of sticking.
+  async function toggleLike() {
+    if (likeBusy) return;
+    setLikeBusy(true);
+    const next = !liked;
+    setLiked(next);
+    setCount((n) => n + (next ? 1 : -1));
+    try {
+      const token = await getToken();
+      await likeComment({ type: next ? "LIKE" : "UNLIKE" }, token, c.id);
+    } catch {
+      setLiked(!next);
+      setCount((n) => n + (next ? -1 : 1));
+    } finally {
+      setLikeBusy(false);
+    }
+  }
 
   return (
     <div className="flex gap-2.5 items-start pt-2">
@@ -200,53 +394,171 @@ function CommentItem({
       </a>
       <div className="flex-1 min-w-0">
         {/* Bubble */}
-        <div
-          className="inline-block max-w-full px-3 py-2 rounded-2xl rounded-tl-sm text-sm"
-          style={{ background: "var(--bg-subtle)" }}
-        >
-          <a
-            href={`/user/${c.commenterId}`}
-            className="font-semibold text-xs hover:underline mr-1.5"
-            style={{ color: "var(--fg)" }}
-          >
-            {c.commenter.userName}
-          </a>
-          <span style={{ color: "var(--fg)" }}>{c.content}</span>
-        </div>
-        {/* Meta row */}
-        <div className="flex items-center gap-3 mt-1 pl-1">
-          <span className="text-[11px]" style={{ color: "var(--fg-muted)" }}>
-            {timeAgo(c.createdAt)}
-          </span>
-          {/* Like */}
-          <button
-            onClick={() => {
-              setLiked((v) => !v);
-              setCount((n) => n + (liked ? -1 : 1));
-            }}
-            className="flex items-center gap-1 text-[11px] font-semibold transition-colors"
-            style={{ color: liked ? "#ef4444" : "var(--fg-muted)" }}
-          >
-            Like{count > 0 ? ` ${count}` : ""}
-          </button>
-          {/* Reply */}
-          <button
-            onClick={() => onReply(c.id)}
-            className="text-[11px] font-semibold transition-colors"
-            style={{
-              color: replyingTo === c.id ? "var(--primary)" : "var(--fg-muted)",
-            }}
-          >
-            Reply
-          </button>
-          {replies.length > 0 && (
-            <button onClick={() => setExpanded(!expanded)} className="text-xs">
-              {expanded
-                ? `Hide ${replies.length} repl${replies.length > 1 ? "ies" : "y"}`
-                : `Show ${replies.length} repl${replies.length > 1 ? "ies" : "y"}`}
+        {isEditing ? (
+          <div className="flex items-center gap-2">
+            <input
+              autoFocus
+              value={editText}
+              onChange={(e) => setEditText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  saveEdit();
+                }
+                if (e.key === "Escape") {
+                  setIsEditing(false);
+                  setEditText(c.content);
+                }
+              }}
+              className="flex-1 px-3 py-1.5 text-sm rounded-2xl focus:outline-none"
+              style={{
+                background: "var(--bg-subtle)",
+                border: "1px solid var(--border)",
+                color: "var(--fg)",
+              }}
+            />
+            <button
+              onClick={saveEdit}
+              className="text-[11px] font-semibold"
+              style={{ color: "var(--primary)" }}
+            >
+              Save
             </button>
-          )}
-        </div>
+            <button
+              onClick={() => {
+                setIsEditing(false);
+                setEditText(c.content);
+              }}
+              className="text-[11px] font-semibold"
+              style={{ color: "var(--fg-muted)" }}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-start gap-1">
+            <div
+              className="inline-block max-w-full px-3 py-2 rounded-2xl rounded-tl-sm text-sm"
+              style={{ background: "var(--bg-subtle)" }}
+            >
+              <a
+                href={`/user/${c.commenterId}`}
+                className="font-semibold text-xs hover:underline mr-1.5"
+                style={{ color: "var(--fg)" }}
+              >
+                {c.commenter.userName}
+              </a>
+              <span style={{ color: "var(--fg)" }}>
+                <MentionText text={c.content} />
+              </span>
+            </div>
+            {/* Own comment — single kebab menu instead of separate pencil +
+                trash icons cluttering the row below. */}
+            {isOwnComment && (
+              <div className="relative shrink-0" ref={menuRef}>
+                <button
+                  onClick={() => setShowMenu((v) => !v)}
+                  className="p-1 rounded-lg mt-0.5"
+                  style={{ color: "var(--fg-muted)" }}
+                  aria-label="Comment options"
+                >
+                  <KebabIcon />
+                </button>
+                {showMenu && (
+                  <div
+                    className="absolute left-0 top-full z-20 min-w-[110px] rounded-xl overflow-hidden shadow-lg"
+                    style={{
+                      background: "var(--bg)",
+                      border: "1px solid var(--border)",
+                    }}
+                  >
+                    <button
+                      onClick={() => {
+                        setShowMenu(false);
+                        setIsEditing(true);
+                      }}
+                      className="flex items-center gap-2 w-full px-3 py-2 text-xs text-left"
+                      style={{ color: "var(--fg)" }}
+                      onMouseEnter={(e) =>
+                        (e.currentTarget.style.background = "var(--bg-subtle)")
+                      }
+                      onMouseLeave={(e) =>
+                        (e.currentTarget.style.background = "transparent")
+                      }
+                    >
+                      <PencilIcon />
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowMenu(false);
+                        onDelete(c.id);
+                      }}
+                      className="flex items-center gap-2 w-full px-3 py-2 text-xs text-left"
+                      style={{ color: "#ef4444" }}
+                      onMouseEnter={(e) =>
+                        (e.currentTarget.style.background =
+                          "color-mix(in srgb, #ef4444 10%, transparent)")
+                      }
+                      onMouseLeave={(e) =>
+                        (e.currentTarget.style.background = "transparent")
+                      }
+                    >
+                      <TrashIcon />
+                      Delete
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {/* Meta row — icon-based actions */}
+        {!isEditing && (
+          <div className="flex items-center gap-3 mt-1 pl-1">
+            <span className="text-[11px]" style={{ color: "var(--fg-muted)" }}>
+              {timeAgo(c.createdAt)}
+            </span>
+            {/* Like */}
+            <button
+              onClick={toggleLike}
+              disabled={likeBusy}
+              className="flex items-center gap-1 transition-colors disabled:opacity-60"
+              style={{ color: liked ? "#ef4444" : "var(--fg-muted)" }}
+              aria-label={liked ? "Unlike" : "Like"}
+            >
+              <HeartIcon filled={liked} />
+              {count > 0 && (
+                <span className="text-[11px] font-medium">{count}</span>
+              )}
+            </button>
+            {/* Reply */}
+            <button
+              onClick={() => onReply(c.id)}
+              className="flex items-center gap-1 transition-colors"
+              style={{
+                color: replyingTo === c.id ? "var(--primary)" : "var(--fg-muted)",
+              }}
+              aria-label="Reply"
+            >
+              <ReplyIcon />
+            </button>
+            {/* Show/hide replies */}
+            {replies.length > 0 && (
+              <button
+                onClick={() => setExpanded(!expanded)}
+                className="flex items-center gap-1"
+                style={{ color: "var(--fg-muted)" }}
+                aria-label={expanded ? "Hide replies" : "Show replies"}
+              >
+                <ChevronIcon expanded={expanded} />
+                <span className="text-[11px] font-medium">
+                  {replies.length}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
         {/* Reply box */}
         {replyingTo === c.id && (
           <div className="flex gap-2 items-center mt-2">
@@ -257,21 +569,21 @@ function CommentItem({
                 size="sm"
               />
             )}
-            <div className="flex-1 relative">
-              <input
-                autoFocus
+            <div
+              className="flex-1 relative"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setReplyingTo(null);
+                  setReplyText("");
+                }
+              }}
+            >
+              <MentionTextarea
                 value={replyText}
-                onChange={(e) => setReplyText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    onSubmitReply(c.id);
-                  }
-                  if (e.key === "Escape") {
-                    setReplyingTo(null);
-                    setReplyText("");
-                  }
-                }}
+                onChange={setReplyText}
+                onSubmitKey={() => onSubmitReply(c.id)}
+                multiline={false}
+                scopedUsers={mentionUsers}
                 placeholder={`Reply to @${c.commenter.userName}…`}
                 className="w-full pl-3 pr-10 py-1.5 text-xs rounded-full focus:outline-none"
                 style={{
@@ -303,9 +615,10 @@ function CommentItem({
           replies.map((reply: Comment, i) => {
             return (
               <CommentItem
-                key={i}
+                key={reply.id ?? i}
                 c={reply}
                 user={user}
+                currentUserId={currentUserId}
                 onReply={(id) => setReplyingTo(replyingTo === id ? null : id)}
                 replyingTo={replyingTo}
                 replyText={replyText}
@@ -314,6 +627,9 @@ function CommentItem({
                 replySubmitting={replySubmitting}
                 setReplyingTo={setReplyingTo}
                 replies={reply.replies || []}
+                onEdit={onEdit}
+                onDelete={onDelete}
+                mentionUsers={mentionUsers}
               />
             );
           })}
@@ -336,11 +652,10 @@ function CommentSection({
   const [text, setText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [user, setUser] = useState<User>();
-  // ── Mention autocomplete ──────────────────────────────────────────────────
-  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
-  const [mentionSuggestions, setMentionSuggestions] = useState<
-    { id: string; userName: string; profileImg?: string }[]
-  >([]);
+  // @mentions in comments are scoped to the post's group members plus the
+  // commenter's own friends — not the whole platform, and not just people
+  // already visible in the thread.
+  const [mentionUsers, setMentionUsers] = useState<MentionUser[]>([]);
   const [replyingTo, setReplyingTo] = useState<number | null>(null);
   const [replyText, setReplyText] = useState("");
   const [replySubmitting, setReplySubmitting] = useState(false);
@@ -358,8 +673,6 @@ function CommentSection({
         setUser(userRes);
         const arr = Array.isArray(data) ? data : [];
         setComments(arr);
-        console.log(arr);
-        onCommentCountChange(arr.length);
       } catch (e: any) {
         if (!e?.message?.includes("not found")) console.error(e);
         setComments([]);
@@ -369,6 +682,41 @@ function CommentSection({
     })();
     setTimeout(() => inputRef.current?.focus(), 80);
   }, []);
+
+  useEffect(() => {
+    // @mentions in comments should reach the post's group members AND the
+    // commenter's own friends — not just group members, and not the whole
+    // platform.
+    let cancelled = false;
+    (async () => {
+      const token = await getToken().catch(() => null);
+      const [rawMembers, rawFriends] = await Promise.all([
+        post.groupId ? getGroupMembers(String(post.groupId), token) : Promise.resolve([]),
+        getUsersFriends(token).catch(() => []),
+      ]);
+      if (cancelled) return;
+      const merged = new Map<string, MentionUser>();
+      [...mapMembersToMentionUsers(rawMembers), ...mapFriendsToMentionUsers(rawFriends)].forEach(
+        (u) => merged.set(u.id, u),
+      );
+      setMentionUsers([...merged.values()]);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [post.groupId]);
+
+  // Keep the parent's comment-count badge in sync with the local comment
+  // tree through its own effect, instead of calling onCommentCountChange
+  // (which updates PostCard's state) from inside a setComments() updater.
+  // Doing it inside the updater runs it during CommentSection's render and
+  // triggers React's "Cannot update a component while rendering a different
+  // component" warning/error.
+  useEffect(() => {
+    onCommentCountChange(countAllComments(comments));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comments]);
 
   async function submitComment(content: string, _parentId?: number) {
     if (!content.trim() || !userId || !user) return;
@@ -388,8 +736,13 @@ function CommentSection({
       replies: [],
       isLiked: false,
     };
-    setComments((prev) => [optimistic, ...prev]);
-    onCommentCountChange(comments.length + 1);
+    // Replies nest under their parent so the count and "N replies" toggle
+    // both reflect the real tree instead of a flat list.
+    setComments((prev) =>
+      isReply
+        ? insertReplyInTree(prev, _parentId!, optimistic)
+        : [optimistic, ...prev],
+    );
     if (!isReply) setText("");
     else {
       setReplyText("");
@@ -397,7 +750,6 @@ function CommentSection({
     }
 
     try {
-      console.log(_parentId, "parentId");
       const token = await getToken();
       const request: {
         content: string;
@@ -412,16 +764,44 @@ function CommentSection({
       if (_parentId != null) request.parentId = _parentId;
       const created = await postComment(request, token);
       setComments((prev) =>
-        prev.map((c) => (c.id === optimistic.id ? created : c)),
+        updateCommentInTree(prev, optimistic.id, () => ({
+          ...created,
+          replies: created?.replies || [],
+        })),
       );
     } catch {
-      setComments((prev) => prev.filter((c) => c.id !== optimistic.id));
-      onCommentCountChange(comments.length);
+      setComments((prev) => updateCommentInTree(prev, optimistic.id, () => null));
       if (!isReply) setText(optimistic.content);
       else setReplyText(optimistic.content);
     } finally {
       if (isReply) setReplySubmitting(false);
       else setSubmitting(false);
+    }
+  }
+
+  async function handleEditComment(id: number, newContent: string) {
+    const prevComments = comments;
+    setComments((prev) =>
+      updateCommentInTree(prev, id, (c) => ({ ...c, content: newContent })),
+    );
+    try {
+      const token = await getToken();
+      await patchComment({ content: newContent }, String(id), token);
+    } catch (e) {
+      console.error(e);
+      setComments(prevComments);
+    }
+  }
+
+  async function handleDeleteComment(id: number) {
+    const prevComments = comments;
+    setComments((prev) => updateCommentInTree(prev, id, () => null));
+    try {
+      const token = await getToken();
+      await deleteComment(id, token);
+    } catch (e) {
+      console.error(e);
+      setComments(prevComments);
     }
   }
 
@@ -442,53 +822,12 @@ function CommentSection({
           />
         )}
         <div className="flex-1 relative">
-          <input
-            ref={inputRef}
+          <MentionTextarea
             value={text}
-            onChange={(e) => {
-              const val = e.target.value;
-              setText(val);
-              // Detect @mention: find last @ before cursor
-              const cursor = e.target.selectionStart ?? val.length;
-              const before = val.slice(0, cursor);
-              const match = before.match(/@(\w*)$/);
-              if (match) {
-                const q = match[1].toLowerCase();
-                setMentionQuery(q);
-                // Build suggestions from commenters already visible in thread
-                const seen = new Map<
-                  string,
-                  { id: string; userName: string; profileImg?: string }
-                >();
-                comments.forEach((c) => {
-                  if (c.commenterId !== userId && c.commenter?.userName) {
-                    seen.set(c.commenterId, {
-                      id: c.commenterId,
-                      userName: c.commenter.userName,
-                      profileImg: c.commenter.profileImg,
-                    });
-                  }
-                });
-                setMentionSuggestions(
-                  [...seen.values()]
-                    .filter((u) => u.userName.toLowerCase().startsWith(q))
-                    .slice(0, 5),
-                );
-              } else {
-                setMentionQuery(null);
-                setMentionSuggestions([]);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setMentionQuery(null);
-                setMentionSuggestions([]);
-              }
-              if (e.key === "Enter" && !mentionSuggestions.length) {
-                e.preventDefault();
-                submitComment(text);
-              }
-            }}
+            onChange={setText}
+            onSubmitKey={() => submitComment(text)}
+            multiline={false}
+            scopedUsers={mentionUsers}
             placeholder="Write a comment… use @ to mention"
             className="w-full pl-4 pr-10 py-2 text-sm rounded-full focus:outline-none transition-colors"
             style={{
@@ -497,43 +836,6 @@ function CommentSection({
               color: "var(--fg)",
             }}
           />
-          {/* Mention suggestions dropdown */}
-          {mentionQuery !== null && mentionSuggestions.length > 0 && (
-            <div
-              className="absolute bottom-full left-0 mb-1 w-48 rounded-xl shadow-lg overflow-hidden z-10"
-              style={{
-                background: "var(--bg)",
-                border: "1px solid var(--border)",
-              }}
-            >
-              {mentionSuggestions.map((u) => (
-                <button
-                  key={u.id}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    // Replace the @query with the chosen username
-                    const next = text.replace(/@(\w*)$/, `@${u.userName} `);
-                    setText(next);
-                    setMentionQuery(null);
-                    setMentionSuggestions([]);
-                    inputRef.current?.focus();
-                  }}
-                  className="flex items-center gap-2 w-full px-3 py-2 text-xs text-left transition-colors"
-                  style={{ color: "var(--fg)" }}
-                  onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      "var(--bg-subtle)")
-                  }
-                  onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      "transparent")
-                  }
-                >
-                  <span className="font-medium">@{u.userName}</span>
-                </button>
-              ))}
-            </div>
-          )}
           {text.trim() && (
             <button
               onClick={() => submitComment(text)}
@@ -578,6 +880,7 @@ function CommentSection({
                 <CommentItem
                   c={c}
                   user={user}
+                  currentUserId={userId}
                   onReply={(id) => setReplyingTo(replyingTo === id ? null : id)}
                   replyingTo={replyingTo}
                   replyText={replyText}
@@ -586,11 +889,292 @@ function CommentSection({
                   replySubmitting={replySubmitting}
                   setReplyingTo={setReplyingTo}
                   replies={c.replies || []}
+                  onEdit={handleEditComment}
+                  onDelete={handleDeleteComment}
+                  mentionUsers={mentionUsers}
                 />
               </div>
             ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Image grid — layout adapts per image count so a partial set (e.g. 3 of a
+// 4-slot grid) never leaves an awkward empty cell ───────────────────────────
+function ImageGrid({
+  images,
+  onImageClick,
+}: {
+  images: string[];
+  onImageClick: (i: number) => void;
+}) {
+  const count = images.length;
+  if (count === 0) return null;
+
+  if (count === 1) {
+    return (
+      <div className="rounded-xl overflow-hidden">
+        <img
+          src={images[0]}
+          alt=""
+          onClick={() => onImageClick(0)}
+          className="w-full max-h-[520px] object-cover cursor-pointer"
+        />
+      </div>
+    );
+  }
+
+  if (count === 2) {
+    return (
+      <div className="grid grid-cols-2 gap-1 rounded-xl overflow-hidden h-72">
+        {images.map((src, i) => (
+          <img
+            key={i}
+            src={src}
+            alt=""
+            onClick={() => onImageClick(i)}
+            className="w-full h-full object-cover cursor-pointer"
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (count === 3) {
+    // One large image on the left, two stacked on the right — no dead cell.
+    return (
+      <div className="grid grid-cols-2 grid-rows-2 gap-1 rounded-xl overflow-hidden h-80">
+        <img
+          src={images[0]}
+          alt=""
+          onClick={() => onImageClick(0)}
+          className="row-span-2 w-full h-full object-cover cursor-pointer"
+        />
+        <img
+          src={images[1]}
+          alt=""
+          onClick={() => onImageClick(1)}
+          className="w-full h-full object-cover cursor-pointer"
+        />
+        <img
+          src={images[2]}
+          alt=""
+          onClick={() => onImageClick(2)}
+          className="w-full h-full object-cover cursor-pointer"
+        />
+      </div>
+    );
+  }
+
+  // 4 or more — 2x2 grid; anything beyond the 4th gets a "+N" overlay on the
+  // last visible tile instead of silently truncating.
+  const displayed = images.slice(0, 4);
+  const remaining = count - 4;
+  return (
+    <div className="grid grid-cols-2 grid-rows-2 gap-1 rounded-xl overflow-hidden h-80">
+      {displayed.map((src, i) => {
+        const showOverlay = i === 3 && remaining > 0;
+        return (
+          <div key={i} className="relative w-full h-full">
+            <img
+              src={src}
+              alt=""
+              onClick={() => onImageClick(i)}
+              className="w-full h-full object-cover cursor-pointer"
+            />
+            {showOverlay && (
+              <div
+                onClick={() => onImageClick(i)}
+                className="absolute inset-0 flex items-center justify-center text-xl font-semibold cursor-pointer"
+                style={{ background: "rgba(0,0,0,0.55)", color: "#fff" }}
+              >
+                +{remaining}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Image lightbox — enlarged image + carousel with likes/comments below,
+// Reddit-style (image pane + a details/comments pane alongside it) ─────────
+function ImageLightbox({
+  post,
+  images,
+  initialIndex,
+  onClose,
+  liked,
+  likeCount,
+  likeLoading,
+  onLike,
+  commentCount,
+  onCommentCountChange,
+}: {
+  post: Post;
+  images: string[];
+  initialIndex: number;
+  onClose: () => void;
+  liked: boolean;
+  likeCount: number;
+  likeLoading: boolean;
+  onLike: () => void;
+  commentCount: number;
+  onCommentCountChange: (n: number) => void;
+}) {
+  const [index, setIndex] = useState(initialIndex);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowLeft")
+        setIndex((i) => (i - 1 + images.length) % images.length);
+      if (e.key === "ArrowRight") setIndex((i) => (i + 1) % images.length);
+    }
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [images.length]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.9)" }} />
+      <button
+        onClick={onClose}
+        className="absolute top-4 right-4 z-10 p-2 rounded-full"
+        style={{ background: "rgba(255,255,255,0.12)", color: "#fff" }}
+        aria-label="Close"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          className="w-5 h-5"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      <div
+        className="relative w-full max-w-5xl max-h-[92vh] flex flex-col md:flex-row rounded-2xl overflow-hidden"
+        style={{ background: "var(--bg)" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Image pane */}
+        <div
+          className="relative flex items-center justify-center flex-shrink-0 md:flex-1"
+          style={{ background: "#000", minHeight: "42vh" }}
+        >
+          <img
+            src={images[index]}
+            alt=""
+            className="max-w-full max-h-[42vh] md:max-h-[92vh] object-contain"
+          />
+          {images.length > 1 && (
+            <>
+              <button
+                onClick={() =>
+                  setIndex((i) => (i - 1 + images.length) % images.length)
+                }
+                className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full text-lg"
+                style={{ background: "rgba(0,0,0,0.5)", color: "#fff" }}
+                aria-label="Previous image"
+              >
+                ‹
+              </button>
+              <button
+                onClick={() => setIndex((i) => (i + 1) % images.length)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full text-lg"
+                style={{ background: "rgba(0,0,0,0.5)", color: "#fff" }}
+                aria-label="Next image"
+              >
+                ›
+              </button>
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5">
+                {images.map((_, i) => (
+                  <div
+                    key={i}
+                    className="w-1.5 h-1.5 rounded-full"
+                    style={{
+                      background: i === index ? "#fff" : "rgba(255,255,255,0.4)",
+                    }}
+                  />
+                ))}
+              </div>
+              <div
+                className="absolute top-3 left-3 text-xs px-2 py-0.5 rounded-full font-medium"
+                style={{ background: "rgba(0,0,0,0.5)", color: "#fff" }}
+              >
+                {index + 1} / {images.length}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Details + comments pane */}
+        <div
+          className="flex flex-col w-full md:w-[380px] flex-shrink-0 overflow-y-auto"
+          style={{ borderLeft: "1px solid var(--border)", maxHeight: "92vh" }}
+        >
+          <div className="p-4" style={{ borderBottom: "1px solid var(--border)" }}>
+            <div className="flex items-center gap-2.5">
+              <Avatar
+                userName={post.author.userName}
+                profileImg={post.author.profileImg}
+                size="sm"
+              />
+              <div>
+                <p className="text-sm font-semibold" style={{ color: "var(--fg)" }}>
+                  {post.author.userName}
+                </p>
+                <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
+                  {timeAgo(post.createdAt)}
+                </p>
+              </div>
+            </div>
+            <h3 className="text-sm font-semibold mt-3" style={{ color: "var(--fg)" }}>
+              {post.title}
+            </h3>
+            {post.content && (
+              <p className="text-xs mt-1" style={{ color: "var(--fg-muted)" }}>
+                <MentionText text={post.content} />
+              </p>
+            )}
+            <div className="flex items-center gap-3 mt-3">
+              <button
+                onClick={onLike}
+                disabled={likeLoading}
+                className="flex items-center gap-1.5 text-sm disabled:opacity-60"
+                style={{ color: liked ? "#ef4444" : "var(--fg-muted)" }}
+                aria-label={liked ? "Unlike" : "Like"}
+              >
+                <HeartIcon filled={liked} />
+                {likeCount > 0 && (
+                  <span className="text-xs font-medium">{likeCount}</span>
+                )}
+              </button>
+              <span className="text-xs" style={{ color: "var(--fg-muted)" }}>
+                {commentCount > 0 ? `${commentCount} comments` : "No comments yet"}
+              </span>
+            </div>
+          </div>
+          <div className="p-4 flex-1">
+            <CommentSection post={post} onCommentCountChange={onCommentCountChange} />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -617,14 +1201,52 @@ export default function PostCard({
   const [saved, setSaved] = useState(false);
   const [showDotMenu, setShowDotMenu] = useState(false);
   const dotMenuRef = useRef<HTMLDivElement>(null);
+  const [groupName, setGroupName] = useState<string | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const isOwner = userId && (post as any).authorId === userId;
   const canShowActions = showOwnerActions && isOwner;
 
   useEffect(() => {
+    if (!post.groupId) return;
+    let cancelled = false;
+    (async () => {
+      const token = await getToken().catch(() => null);
+      const map = await loadGroupDirectory(token);
+      if (!cancelled) setGroupName(map.get(post.groupId as number) ?? null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [post.groupId]);
+
+  useEffect(() => {
     if (!userId) return;
     setSaved(getSavedIds(userId).has(post.id));
   }, [userId, post.id]);
+
+  // Comment count previously only became accurate once the user opened the
+  // comment panel (it relied on post.commentsCount, which the feed API
+  // doesn't reliably populate, and didn't include nested replies). Fetch
+  // the real total up front so the badge is correct immediately.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = await getToken();
+        const data = await getPostComments(String(post.id), token);
+        const arr = Array.isArray(data) ? data : [];
+        if (!cancelled) setCommentCount(countAllComments(arr));
+      } catch {
+        // keep whatever count we already have
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [post.id]);
 
   useEffect(() => {
     if (!showDotMenu) return;
@@ -675,6 +1297,21 @@ export default function PostCard({
         <ShareModal post={post} onClose={() => setShowShare(false)} />
       )}
 
+      {lightboxIndex !== null && post.images?.length > 0 && (
+        <ImageLightbox
+          post={post}
+          images={post.images}
+          initialIndex={lightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+          liked={liked}
+          likeCount={likeCount}
+          likeLoading={likeLoading}
+          onLike={handleLike}
+          commentCount={commentCount}
+          onCommentCountChange={setCommentCount}
+        />
+      )}
+
       <article
         className="rounded-2xl p-4 flex flex-col gap-3"
         style={{ background: "var(--bg)", border: "1px solid var(--border)" }}
@@ -709,7 +1346,7 @@ export default function PostCard({
                     className="text-xs font-semibold hover:underline"
                     style={{ color: "var(--primary)" }}
                   >
-                    {`group #${post.groupId}`}
+                    {groupName ?? `group #${post.groupId}`}
                   </a>
                 </>
               )}
@@ -845,26 +1482,17 @@ export default function PostCard({
               className="text-sm leading-relaxed mt-1 line-clamp-4"
               style={{ color: "var(--fg-muted)" }}
             >
-              {post.content}
+              <MentionText text={post.content} />
             </p>
           )}
         </div>
 
         {/* Images */}
         {post.images?.length > 0 && (
-          <div
-            className={`grid gap-1.5 rounded-xl overflow-hidden ${post.images.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}
-          >
-            {post.images.slice(0, 4).map((src, i) => (
-              <img
-                key={i}
-                src={src}
-                alt=""
-                className="w-full h-52 object-cover"
-                style={{ borderRadius: post.images.length === 1 ? 12 : 0 }}
-              />
-            ))}
-          </div>
+          <ImageGrid
+            images={post.images}
+            onImageClick={(i) => setLightboxIndex(i)}
+          />
         )}
 
         {/* ── Action bar — Twitter style ── */}

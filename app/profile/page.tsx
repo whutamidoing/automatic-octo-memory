@@ -3,10 +3,11 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { useEffect, useRef, useState } from "react";
 import { useAuth, useUser } from "@clerk/nextjs";
 import { getUser, patchUser, PatchUserRequest } from "@/app/lib/user";
-import { getPostsByAuthor } from "@/app/lib/post";
+import { getPostsByAuthor, deletePost } from "@/app/lib/post";
 import { getUsersFriends, deleteFriend } from "@/app/lib/friend";
 import { getUserMemberships } from "@/app/lib/group";
 import PostCard from "@/app/components/PostCard";
+import EditPostModal from "@/app/components/EditPostModal";
 import PageShell from "@/app/components/PageShell";
 import User from "@/app/types/user";
 import Post from "@/app/types/post";
@@ -274,6 +275,17 @@ export default function ProfilePage() {
   const [showFriends, setShowFriends] = useState(false);
   const [removingFriend, setRemovingFriend] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<"posts" | "groups">("posts");
+  const [editingPost, setEditingPost] = useState<Post | null>(null);
+
+  async function handleDeletePost(postId: number) {
+    try {
+      const token = await getToken();
+      await deletePost(postId, token);
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+    } catch (e) {
+      console.error(e);
+    }
+  }
 
   const profileInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
@@ -294,7 +306,11 @@ export default function ProfilePage() {
         if (postsData.status === "fulfilled")
           setPosts(
             Array.isArray(postsData.value)
-              ? [...postsData.value].reverse()
+              ? [...postsData.value].sort(
+                  (a, b) =>
+                    new Date(b.createdAt).getTime() -
+                    new Date(a.createdAt).getTime(),
+                )
               : [],
           );
         if (friendsData.status === "fulfilled")
@@ -772,10 +788,28 @@ export default function ProfilePage() {
         ) : (
           <div className="flex flex-col gap-4">
             {posts.map((post) => (
-              <PostCard key={post.id} post={post} />
+              <PostCard
+                key={post.id}
+                post={post}
+                showOwnerActions
+                onEdit={setEditingPost}
+                onDelete={handleDeletePost}
+              />
             ))}
           </div>
         ))}
+
+      {editingPost && (
+        <EditPostModal
+          post={editingPost}
+          onClose={() => setEditingPost(null)}
+          onSaved={(updated) =>
+            setPosts((prev) =>
+              prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)),
+            )
+          }
+        />
+      )}
 
       {/* ── Groups tab ── */}
       {activeTab === "groups" &&

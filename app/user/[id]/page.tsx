@@ -4,9 +4,10 @@ import { useParams } from "next/navigation";
 import { useAuth } from "@clerk/nextjs";
 import PageShell from "@/app/components/PageShell";
 import PostCard from "@/app/components/PostCard";
+import EditPostModal from "@/app/components/EditPostModal";
 import Avatar from "@/app/components/Avatar";
 import { getUser } from "@/app/lib/user";
-import { getPostsByAuthor } from "@/app/lib/post";
+import { getPostsByAuthor, deletePost } from "@/app/lib/post";
 import { getUserMemberships } from "@/app/lib/group";
 import {
   getUsersFriends,
@@ -38,6 +39,17 @@ export default function UserProfilePage() {
   const [friendStatus, setFriendStatus] = useState<FriendStatus>("none");
   const [friendRecordId, setFriendRecordId] = useState<number | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [editingPost, setEditingPost] = useState<Post | null>(null);
+
+  async function handleDeletePost(postId: number) {
+    try {
+      const token = await getToken();
+      await deletePost(postId, token);
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+    } catch (e) {
+      console.error(e);
+    }
+  }
   const [activeTab, setActiveTab] = useState<"posts" | "groups">("posts");
 
   const isOwnProfile = userId === id;
@@ -461,10 +473,28 @@ export default function UserProfilePage() {
         ) : (
           <div className="flex flex-col gap-4">
             {posts.map((post) => (
-              <PostCard key={post.id} post={post} />
+              <PostCard
+                key={post.id}
+                post={post}
+                showOwnerActions
+                onEdit={setEditingPost}
+                onDelete={handleDeletePost}
+              />
             ))}
           </div>
         ))}
+
+      {editingPost && (
+        <EditPostModal
+          post={editingPost}
+          onClose={() => setEditingPost(null)}
+          onSaved={(updated) =>
+            setPosts((prev) =>
+              prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)),
+            )
+          }
+        />
+      )}
 
       {/* ── Groups tab ── */}
       {activeTab === "groups" &&

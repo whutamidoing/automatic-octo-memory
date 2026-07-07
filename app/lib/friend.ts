@@ -46,6 +46,10 @@ export async function sendFriendRequest(
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify(request),
     });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`Failed to send friend request (${res.status})${body ? `: ${body}` : ""}`);
+    }
     return res.json();
   } catch (err) {
     console.error("FRIEND POST ERROR:", err);

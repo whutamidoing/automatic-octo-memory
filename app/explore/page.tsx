@@ -112,16 +112,35 @@ export default function ExplorePage() {
           const incoming = new Map<string, Friend>();
           const outgoing = new Map<string, number>();
           (Array.isArray(fr.value) ? fr.value : []).forEach((req: any) => {
-            if (req.isSender || req.senderId === userId) {
+            if (req.isSender || req.senderId === userId || req.userId === userId) {
               if (req.otherUser?.id) outgoing.set(req.otherUser.id, req.id);
             } else {
               if (req.otherUser?.id) incoming.set(req.otherUser.id, req);
             }
           });
-          newPendingSent = outgoing;
+          // The requests endpoint may only return requests waiting on *you*
+          // to act on (incoming) and never echo back requests you sent — in
+          // that case `outgoing` comes back empty on every load, and fully
+          // replacing pendingSent with it wipes out the "Requested" state
+          // that was correctly saved locally right after a successful send.
+          // That's exactly the bug: press Add, it flips to Requested, then
+          // refresh/navigate and it's back to Add. Merging instead of
+          // replacing keeps a confirmed sent request marked as pending
+          // unless the server tells us it's no longer pending (see cleanup
+          // below).
+          newPendingSent = new Map([...newPendingSent, ...outgoing]);
           setIncomingRequests(incoming);
-          setPendingSent(newPendingSent);
         }
+
+        // Anyone who is now an accepted friend shouldn't still read as
+        // "Requested" (covers the case where the other person accepted
+        // since we last checked).
+        if (newFriendIds.size && newPendingSent.size) {
+          for (const id of [...newPendingSent.keys()]) {
+            if (newFriendIds.has(id)) newPendingSent.delete(id);
+          }
+        }
+        setPendingSent(newPendingSent);
 
         persistFriendState(newFriendIds, newPendingSent);
 
@@ -450,6 +469,17 @@ function GroupRow({
               Joined
             </span>
           )}
+          {group.isAdmin && (
+            <span
+              className="text-[10px] px-1.5 py-0.5 rounded-full font-medium"
+              style={{
+                background: "color-mix(in srgb, var(--primary) 15%, transparent)",
+                color: "var(--primary)",
+              }}
+            >
+              Admin
+            </span>
+          )}
         </div>
         {group.description && (
           <p
@@ -584,18 +614,34 @@ function PersonRow({
           </button>
         </div>
       ) : isPending ? (
-        // "Requested" — clicking cancels the request; tooltip explains this
+        // "Requested" — same button sends the cancel action, but on hover it
+        // relabels itself to "Cancel" (in red) so the action is obvious
+        // before the click, instead of a separate button sitting there
+        // permanently. Twitter/LinkedIn use this pattern for
+        // Following → Unfollow.
         <button
           onClick={onCancel}
-          className="text-xs px-3 py-1.5 rounded-lg font-medium flex-shrink-0"
+          className="group text-xs px-3 py-1.5 rounded-lg font-medium flex-shrink-0 w-[92px] transition-colors"
           style={{
             background: "var(--bg-subtle)",
             border: "1px solid var(--border)",
             color: "var(--fg-muted)",
           }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.color = "#ef4444";
+            e.currentTarget.style.borderColor = "#ef4444";
+            e.currentTarget.style.background =
+              "color-mix(in srgb, #ef4444 8%, transparent)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.color = "var(--fg-muted)";
+            e.currentTarget.style.borderColor = "var(--border)";
+            e.currentTarget.style.background = "var(--bg-subtle)";
+          }}
           title="Cancel friend request"
         >
-          Requested ✓
+          <span className="inline group-hover:hidden">Requested ✓</span>
+          <span className="hidden group-hover:inline">Cancel</span>
         </button>
       ) : (
         <button

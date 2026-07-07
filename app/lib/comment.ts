@@ -58,6 +58,23 @@ export async function deleteComment(id: number, token: any) {
   }
 }
 
+// Mirrors likePost's /post/:id/likes shape — without this, hearting a
+// comment/reply only ever touched local state, so the like silently reset
+// itself the next time the comment tree was fetched from the server.
+export async function likeComment(
+  request: { type: "LIKE" | "UNLIKE" },
+  token: any,
+  id: number,
+) {
+  const res = await fetch(`${PROXY}/comment/${id}/likes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(request),
+  });
+  if (!res.ok) throw new Error("Failed to like comment");
+  return res.json();
+}
+
 export async function patchComment(
   request: { content: string },
   id: string,

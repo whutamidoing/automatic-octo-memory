@@ -3,7 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import NavBar from "./components/NavBar";
-import BottomNav from "./components/BottomNav";
+import MobileNav from "./components/MobileNav";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -31,14 +31,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
     >
       <body
-        className="min-h-full pb-16 md:pb-0"
+        className="min-h-full pt-14 md:pt-0"
         style={{ background: "var(--bg)", color: "var(--fg)" }}
         suppressHydrationWarning
       >
         <ClerkProvider>
           <NavBar />
           {children}
-          <BottomNav />
+          <MobileNav />
         </ClerkProvider>
       </body>
     </html>

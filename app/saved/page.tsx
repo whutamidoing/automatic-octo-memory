@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import PageShell from "@/app/components/PageShell";
 import PostCard from "@/app/components/PostCard";
-import { getPosts } from "@/app/lib/post";
+import EditPostModal from "@/app/components/EditPostModal";
+import { getPosts, deletePost } from "@/app/lib/post";
 import Post from "@/app/types/post";
 
 // Saved posts are posts the user has bookmarked.
@@ -26,6 +27,17 @@ export default function SavedPage() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [savedIds, setSavedIdsState] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
+  const [editingPost, setEditingPost] = useState<Post | null>(null);
+
+  async function handleDeletePost(postId: number) {
+    try {
+      const token = await getToken();
+      await deletePost(postId, token);
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+    } catch (e) {
+      console.error(e);
+    }
+  }
 
   useEffect(() => {
     if (!userId) return;
@@ -69,7 +81,12 @@ export default function SavedPage() {
         <div className="flex flex-col gap-4">
           {posts.map((post) => (
             <div key={post.id} className="relative group">
-              <PostCard post={post} />
+              <PostCard
+                post={post}
+                showOwnerActions
+                onEdit={setEditingPost}
+                onDelete={handleDeletePost}
+              />
               <button
                 onClick={() => handleUnsave(post.id)}
                 className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 text-xs px-2.5 py-1 rounded-lg bg-background border border-muted/20 text-muted hover:text-foreground transition-all"
@@ -79,6 +96,17 @@ export default function SavedPage() {
             </div>
           ))}
         </div>
+      )}
+      {editingPost && (
+        <EditPostModal
+          post={editingPost}
+          onClose={() => setEditingPost(null)}
+          onSaved={(updated) =>
+            setPosts((prev) =>
+              prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)),
+            )
+          }
+        />
       )}
     </PageShell>
   );

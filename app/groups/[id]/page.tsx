@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import PageShell from "@/app/components/PageShell";
 import PostCard from "@/app/components/PostCard";
 import Avatar from "@/app/components/Avatar";
+import MentionTextarea from "@/app/components/MentionTextarea";
 import {
   getGroup,
   followGroup,
@@ -13,10 +14,12 @@ import {
   deleteGroup,
   getGroupMembers,
   kickMember,
+  updateMemberRole,
   inviteMember,
   patchGroup,
 } from "@/app/lib/group";
 import { getUsersFriends } from "@/app/lib/friend";
+import { mapMembersToMentionUsers } from "@/app/lib/mentionDirectory";
 import { postPost, deletePost, patchPost } from "@/app/lib/post";
 import { uploadImage } from "@/app/util/storage";
 import Group from "@/app/types/group";
@@ -229,10 +232,13 @@ export default function GroupDetailPage() {
   const [membersLoaded, setMembersLoaded] = useState(false);
 
   // Modals
-  const [showMembers, setShowMembers] = useState(false);
-  const [showInvite, setShowInvite] = useState(false);
+  const [showMembersModal, setShowMembersModal] = useState(false);
+  const [showInviteModal, setShowInviteModal] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+
+  // Post tag filter — "all" always includes untagged posts
+  const [postTagFilter, setPostTagFilter] = useState<string | "all">("all");
 
   // Twitter-style inline composer state
   const [composerOpen, setComposerOpen] = useState(false);
@@ -241,7 +247,6 @@ export default function GroupDetailPage() {
   const [postImages, setPostImages] = useState<File[]>([]);
   const [postImageUrls, setPostImageUrls] = useState<string[]>([]);
   const [postTags, setPostTags] = useState<string[]>([]);
-  const [postTagInput, setPostTagInput] = useState("");
   const [postSubmitting, setPostSubmitting] = useState(false);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
@@ -254,23 +259,29 @@ export default function GroupDetailPage() {
 
   // Kick
   const [kicking, setKicking] = useState<string | null>(null);
+  const [memberSearch, setMemberSearch] = useState("");
+  const [updatingRole, setUpdatingRole] = useState<string | null>(null);
 
   // Delete group
   const [deleting, setDeleting] = useState(false);
 
-  // Settings
+  // Settings (inline editing, matches profile edit UI)
   const [sBannerPreview, setSBannerPreview] = useState<string | null>(null);
   const [sIconPreview, setSIconPreview] = useState<string | null>(null);
   const [sBannerUploading, setSBannerUploading] = useState(false);
   const [sIconUploading, setSIconUploading] = useState(false);
   const [sName, setSName] = useState("");
   const [sDesc, setSDesc] = useState("");
+  const [sThemes, setSThemes] = useState<string[]>([]);
+  const [sThemeInput, setSThemeInput] = useState("");
   const [sSaving, setSSaving] = useState(false);
   const sBannerRef = useRef<HTMLInputElement>(null);
   const sIconRef = useRef<HTMLInputElement>(null);
   // Committed URLs (after upload)
   const [sBannerImg, setSBannerImg] = useState<File | null>(null);
   const [sIconImg, setSIconImg] = useState<File | null>(null);
+  const [sBannerHover, setSBannerHover] = useState(false);
+  const [sIconHover, setSIconHover] = useState(false);
 
   // Load group data
   useEffect(() => {
@@ -318,12 +329,20 @@ export default function GroupDetailPage() {
   }
 
   useEffect(() => {
-    if (showMembers) loadMembers();
-  }, [showMembers]);
+    if (showMembersModal) loadMembers();
+  }, [showMembersModal]);
 
-  // Load friends for invite modal
+  // Also load members up front (not gated on the Members modal being open) —
+  // the post composer's @mention list needs to be scoped to group members,
+  // so it needs this list ready as soon as the group page mounts.
   useEffect(() => {
-    if (!showInvite) return;
+    if (id) loadMembers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  // Load friends for the Invite modal.
+  useEffect(() => {
+    if (!showInviteModal) return;
     (async () => {
       try {
         const token = await getToken();
@@ -333,13 +352,15 @@ export default function GroupDetailPage() {
         console.error(e);
       }
     })();
-  }, [showInvite]);
+  }, [showInviteModal]);
 
   // ── Settings helpers ──────────────────────────────────────────────────────
   function openSettings() {
     if (!group) return;
     setSName(group.groupName);
     setSDesc(group.description ?? "");
+    setSThemes(group.groupThemes ?? []);
+    setSThemeInput("");
     setSBannerPreview(safeImg(group.bannerImg));
     setSIconPreview(safeImg(group.groupImg));
     setSBannerImg(null);
@@ -357,6 +378,14 @@ export default function GroupDetailPage() {
     setPreview(localUrl);
   }
 
+  function closeSettings() {
+    setShowSettings(false);
+    setSBannerPreview(null);
+    setSIconPreview(null);
+    setSBannerImg(null);
+    setSIconImg(null);
+  }
+
   async function handleSaveSettings() {
     if (!group) return;
     setSSaving(true);
@@ -365,6 +394,7 @@ export default function GroupDetailPage() {
       const payload: any = {
         groupName: sName.trim() || group.groupName,
         description: sDesc.trim(),
+        groupThemes: sThemes,
       };
       // Only send image URLs if we actually uploaded something
       if (sIconImg) {
@@ -400,6 +430,7 @@ export default function GroupDetailPage() {
               ...updated,
               groupName: payload.groupName,
               description: payload.description,
+              groupThemes: sThemes,
               ...(sBannerImg ? { bannerImg: sBannerImg } : {}),
               ...(sIconImg ? { groupImg: sIconImg } : {}),
             }
@@ -464,7 +495,7 @@ export default function GroupDetailPage() {
     try {
       const token = await getToken();
       await kickMember(group.id, memberId, token);
-      setMembers((prev) => prev.filter((m) => m.id !== memberId));
+      setMembers((prev) => prev.filter((m) => m.memberId !== memberId));
       setGroup((g) =>
         g
           ? { ...g, populationCount: Math.max(0, (g.populationCount ?? 1) - 1) }
@@ -474,6 +505,25 @@ export default function GroupDetailPage() {
       console.error(e);
     } finally {
       setKicking(null);
+    }
+  }
+
+  async function handleRoleChange(memberId: string, role: string) {
+    if (!group) return;
+    const prevMembers = members;
+    // Optimistic update
+    setMembers((prev) =>
+      prev.map((m) => (m.memberId === memberId ? { ...m, role } : m)),
+    );
+    setUpdatingRole(memberId);
+    try {
+      const token = await getToken();
+      await updateMemberRole(group.id, memberId, role, token);
+    } catch (e) {
+      console.error(e);
+      setMembers(prevMembers); // revert on failure
+    } finally {
+      setUpdatingRole(null);
     }
   }
 
@@ -508,7 +558,6 @@ export default function GroupDetailPage() {
       setPostContent("");
       setPostImages([]);
       setPostTags([]);
-      setPostTagInput("");
     }
 
     setComposerOpen(true);
@@ -600,11 +649,29 @@ export default function GroupDetailPage() {
     }
   }
 
-  const memberIds = new Set(members.map((m) => m.id));
+  // Raw member records come back as { memberId, member: {...} }, not { id }.
+  // Reading m.id here always came back undefined, so this set was
+  // permanently empty and "already a member" was never detected in the
+  // Invite tab — every friend showed an Invite button, even ones already in
+  // the group.
+  const memberIds = new Set(members.map((m) => m.memberId));
+  // @mentions in this group are limited to actual members — not every user
+  // on the platform.
+  const memberMentionUsers = mapMembersToMentionUsers(members);
+
+  const filteredMembers = members.filter((m) => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (m.member?.userName ?? "").toLowerCase().includes(q);
+  });
   const filteredFriends = friends.filter((f) =>
     f.otherUser?.userName?.toLowerCase().includes(inviteSearch.toLowerCase()),
   );
   const canPost = group?.isAdmin || group?.isFollowed;
+  const filteredPosts =
+    postTagFilter === "all"
+      ? posts
+      : posts.filter((p) => p.tags?.includes(postTagFilter));
 
   if (loading) {
     return (
@@ -680,13 +747,17 @@ export default function GroupDetailPage() {
         className="rounded-2xl overflow-hidden mb-5"
         style={{ background: "var(--bg)", border: "1px solid var(--border)" }}
       >
-        {/* Banner */}
+        {/* Banner — click to change while editing, same as profile edit UI */}
         <div
           className="h-32 relative"
           style={{
             background:
               "linear-gradient(135deg, color-mix(in srgb, var(--primary) 35%, transparent), color-mix(in srgb, var(--primary) 8%, transparent))",
+            cursor: showSettings ? "pointer" : "default",
           }}
+          onMouseEnter={() => showSettings && setSBannerHover(true)}
+          onMouseLeave={() => setSBannerHover(false)}
+          onClick={() => showSettings && sBannerRef.current?.click()}
         >
           {bannerSrc && (
             <img
@@ -698,18 +769,41 @@ export default function GroupDetailPage() {
               }}
             />
           )}
+          {showSettings && (
+            <div
+              className="absolute inset-0 flex flex-col items-center justify-center gap-1 transition-opacity duration-150"
+              style={{
+                opacity: sBannerHover ? 1 : 0.4,
+                background: "rgba(0,0,0,0.45)",
+                color: "#fff",
+              }}
+            >
+              {sBannerUploading ? (
+                <span className="text-xs">Uploading…</span>
+              ) : (
+                <>
+                  <Icons.Camera />
+                  <span className="text-xs font-medium">Change banner</span>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="px-4 pb-4">
           <div className="-mt-8 flex items-end justify-between mb-3">
-            {/* Icon */}
+            {/* Icon — click to change while editing, same as profile avatar UI */}
             <div
               className="w-16 h-16 rounded-xl border-4 flex items-center justify-center font-bold text-lg overflow-hidden relative shrink-0"
               style={{
                 background: "color-mix(in srgb, var(--primary) 20%, var(--bg))",
                 color: "var(--primary)",
                 borderColor: "var(--bg)",
+                cursor: showSettings ? "pointer" : "default",
               }}
+              onMouseEnter={() => showSettings && setSIconHover(true)}
+              onMouseLeave={() => setSIconHover(false)}
+              onClick={() => showSettings && sIconRef.current?.click()}
             >
               <span className="absolute inset-0 flex items-center justify-center">
                 {group.groupName.slice(0, 2).toUpperCase()}
@@ -724,11 +818,32 @@ export default function GroupDetailPage() {
                   }}
                 />
               )}
+              {showSettings && (
+                <div
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 transition-opacity duration-150"
+                  style={{
+                    opacity: sIconHover ? 1 : 0,
+                    background: "rgba(0,0,0,0.5)",
+                    color: "#fff",
+                  }}
+                >
+                  {sIconUploading ? (
+                    <span className="text-[10px]">…</span>
+                  ) : (
+                    <>
+                      <Icons.Camera />
+                      <span className="text-[10px] font-medium leading-tight text-center px-1">
+                        Edit photo
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Action buttons */}
             <div className="flex gap-2 flex-wrap justify-end">
-              {group.isAdmin && (
+              {group.isAdmin && !showSettings && (
                 <>
                   <button
                     onClick={openSettings}
@@ -742,21 +857,7 @@ export default function GroupDetailPage() {
                     <Icons.Settings /> Settings
                   </button>
                   <button
-                    onClick={() => {
-                      loadMembers();
-                      setShowMembers(true);
-                    }}
-                    className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium"
-                    style={{
-                      background: "var(--bg-subtle)",
-                      color: "var(--fg)",
-                      border: "1px solid var(--border)",
-                    }}
-                  >
-                    <Icons.Users /> Members
-                  </button>
-                  <button
-                    onClick={() => setShowInvite(true)}
+                    onClick={() => setShowInviteModal(true)}
                     className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-medium"
                     style={{
                       background: "var(--bg-subtle)",
@@ -766,14 +867,45 @@ export default function GroupDetailPage() {
                   >
                     <Icons.Plus /> Invite
                   </button>
+                </>
+              )}
+              {group.isAdmin && showSettings && (
+                <div className="flex items-center gap-2">
                   <button
                     onClick={() => setShowDeleteConfirm(true)}
                     className="flex items-center gap-1.5 text-xs px-2 py-1.5 rounded-lg"
                     style={{ color: "#ef4444" }}
+                    aria-label="Delete group"
                   >
                     <Icons.Trash />
                   </button>
-                </>
+                  <button
+                    onClick={closeSettings}
+                    className="px-4 py-1.5 text-sm rounded-lg transition-colors"
+                    style={{
+                      border: "1px solid var(--border)",
+                      color: "var(--fg-muted)",
+                      background: "var(--bg)",
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSaveSettings}
+                    disabled={sSaving || sBannerUploading || sIconUploading}
+                    className="px-4 py-1.5 text-sm rounded-lg font-medium transition-opacity disabled:opacity-50"
+                    style={{
+                      background: "var(--primary)",
+                      color: "var(--primary-fg)",
+                    }}
+                  >
+                    {sSaving
+                      ? "Saving…"
+                      : sBannerUploading || sIconUploading
+                        ? "Uploading…"
+                        : "Save changes"}
+                  </button>
+                </div>
               )}
               {!group.isAdmin && (
                 <button
@@ -799,58 +931,248 @@ export default function GroupDetailPage() {
             </div>
           </div>
 
-          <h2
-            className="text-base font-semibold"
-            style={{ color: "var(--fg)" }}
-          >
-            {group.groupName}
-          </h2>
-          {group.description && (
-            <p className="text-sm mt-0.5" style={{ color: "var(--fg-muted)" }}>
-              {group.description}
-            </p>
+          {/* View mode */}
+          {!showSettings && (
+            <>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2
+                  className="text-base font-semibold"
+                  style={{ color: "var(--fg)" }}
+                >
+                  {group.groupName}
+                </h2>
+                {group.isAdmin && (
+                  <span
+                    className="text-[10px] px-2 py-0.5 rounded-full font-medium"
+                    style={{
+                      background:
+                        "color-mix(in srgb, var(--primary) 15%, transparent)",
+                      color: "var(--primary)",
+                    }}
+                  >
+                    Admin
+                  </span>
+                )}
+              </div>
+              {group.description && (
+                <p
+                  className="text-sm mt-0.5"
+                  style={{ color: "var(--fg-muted)" }}
+                >
+                  {group.description}
+                </p>
+              )}
+
+              <button
+                onClick={() => {
+                  loadMembers();
+                  setShowMembersModal(true);
+                }}
+                className="flex items-center gap-2 mt-2"
+              >
+                <div className="flex -space-x-2">
+                  {members.slice(0, 10).map((m, i) => (
+                    <div
+                      key={m.memberId ?? i}
+                      className="w-6 h-6 rounded-full overflow-hidden flex items-center justify-center text-[9px] font-bold relative"
+                      style={{
+                        background:
+                          "color-mix(in srgb, var(--primary) 20%, var(--bg))",
+                        color: "var(--primary)",
+                        border: "2px solid var(--bg)",
+                      }}
+                    >
+                      <span>
+                        {(m.member?.userName ?? "?").slice(0, 2).toUpperCase()}
+                      </span>
+                      {m.member?.profileImg && (
+                        <img
+                          src={m.member.profileImg}
+                          alt=""
+                          className="absolute inset-0 w-full h-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                          }}
+                        />
+                      )}
+                    </div>
+                  ))}
+                  {(group.populationCount ?? members.length) > 10 && (
+                    <div
+                      className="w-6 h-6 rounded-full flex items-center justify-center text-[8px] font-bold"
+                      style={{
+                        background: "var(--bg-subtle)",
+                        color: "var(--fg-muted)",
+                        border: "2px solid var(--bg)",
+                      }}
+                    >
+                      +
+                      {(
+                        (group.populationCount ?? members.length) - 10
+                      ).toLocaleString()}
+                    </div>
+                  )}
+                </div>
+                <span
+                  className="text-xs hover:underline"
+                  style={{ color: "var(--fg-muted)" }}
+                >
+                  {(group.populationCount ?? members.length).toLocaleString()}{" "}
+                  member{(group.populationCount ?? members.length) === 1 ? "" : "s"}
+                </span>
+              </button>
+
+              {group.groupThemes?.length > 0 && (
+                <div className="flex gap-1.5 flex-wrap mt-2">
+                  {group.groupThemes.map((t) => (
+                    <span
+                      key={t}
+                      className="text-xs px-2.5 py-0.5 rounded-full"
+                      style={{
+                        background:
+                          "color-mix(in srgb, var(--primary) 10%, transparent)",
+                        color: "var(--primary)",
+                      }}
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </>
           )}
 
-          <div className="flex items-center gap-3 mt-2">
-            <button
-              onClick={() => {
-                loadMembers();
-                setShowMembers(true);
-              }}
-              className="text-xs hover:underline"
-              style={{ color: "var(--fg-muted)" }}
-            >
-              {(group.populationCount ?? 0).toLocaleString()} members
-            </button>
-            {group.isAdmin && (
-              <span
-                className="text-[10px] px-2 py-0.5 rounded-full font-medium"
-                style={{
-                  background:
-                    "color-mix(in srgb, var(--primary) 15%, transparent)",
-                  color: "var(--primary)",
-                }}
-              >
-                Admin
-              </span>
-            )}
-          </div>
-
-          {group.groupThemes?.length > 0 && (
-            <div className="flex gap-1.5 flex-wrap mt-2">
-              {group.groupThemes.map((t) => (
-                <span
-                  key={t}
-                  className="text-xs px-2.5 py-0.5 rounded-full"
+          {/* Edit mode — Field-style inputs, matches profile edit UI */}
+          {showSettings && (
+            <div className="flex flex-col gap-4 mt-2">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    className="text-xs font-medium"
+                    style={{ color: "var(--fg-muted)" }}
+                  >
+                    Group Name
+                  </label>
+                  <span
+                    className="text-xs"
+                    style={{ color: "var(--fg-muted)" }}
+                  >
+                    {sName.length}/50
+                  </span>
+                </div>
+                <input
+                  value={sName}
+                  onChange={(e) => setSName(e.target.value)}
+                  placeholder="Group name"
+                  maxLength={50}
+                  className="w-full px-3 py-2 text-sm rounded-lg focus:outline-none"
                   style={{
-                    background:
-                      "color-mix(in srgb, var(--primary) 10%, transparent)",
-                    color: "var(--primary)",
+                    background: "var(--bg)",
+                    border: "1px solid var(--border)",
+                    color: "var(--fg)",
                   }}
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    className="text-xs font-medium"
+                    style={{ color: "var(--fg-muted)" }}
+                  >
+                    Description
+                  </label>
+                  <span
+                    className="text-xs"
+                    style={{ color: "var(--fg-muted)" }}
+                  >
+                    {sDesc.length}/200
+                  </span>
+                </div>
+                <textarea
+                  value={sDesc}
+                  onChange={(e) => setSDesc(e.target.value)}
+                  placeholder="Tell people what this group is about…"
+                  rows={3}
+                  maxLength={200}
+                  className="w-full px-3 py-2 text-sm rounded-lg resize-none focus:outline-none"
+                  style={{
+                    background: "var(--bg)",
+                    border: "1px solid var(--border)",
+                    color: "var(--fg)",
+                  }}
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    className="text-xs font-medium"
+                    style={{ color: "var(--fg-muted)" }}
+                  >
+                    Post tags
+                  </label>
+                  <span
+                    className="text-xs"
+                    style={{ color: "var(--fg-muted)" }}
+                  >
+                    {sThemes.length} tag{sThemes.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+                <p
+                  className="text-xs mb-2"
+                  style={{ color: "var(--fg-subtle)" }}
                 >
-                  {t}
-                </span>
-              ))}
+                  Members choose from these tags when posting — only admins
+                  can add or remove them.
+                </p>
+                {sThemes.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {sThemes.map((tag) => (
+                      <span
+                        key={tag}
+                        className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full"
+                        style={{
+                          background:
+                            "color-mix(in srgb, var(--primary) 12%, transparent)",
+                          color: "var(--primary)",
+                        }}
+                      >
+                        #{tag}
+                        <button
+                          onClick={() =>
+                            setSThemes((p) => p.filter((t) => t !== tag))
+                          }
+                          className="opacity-60 hover:opacity-100 leading-none"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <input
+                  value={sThemeInput}
+                  onChange={(e) => setSThemeInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      (e.key === "Enter" || e.key === ",") &&
+                      sThemeInput.trim()
+                    ) {
+                      e.preventDefault();
+                      const val = sThemeInput.trim().replace(/^#/, "");
+                      if (val && !sThemes.includes(val))
+                        setSThemes((p) => [...p, val]);
+                      setSThemeInput("");
+                    }
+                  }}
+                  placeholder="Add tag + Enter"
+                  className="w-full px-3 py-2 text-sm rounded-lg focus:outline-none"
+                  style={{
+                    background: "var(--bg)",
+                    border: "1px solid var(--border)",
+                    color: "var(--fg)",
+                  }}
+                />
+              </div>
             </div>
           )}
         </div>
@@ -927,39 +1249,49 @@ export default function GroupDetailPage() {
                 }}
               />
               {/* Content textarea */}
-              <textarea
+              <MentionTextarea
                 value={postContent}
-                onChange={(e) => setPostContent(e.target.value)}
-                placeholder="What's happening? (optional)"
+                onChange={setPostContent}
+                placeholder="What's happening? Use @ to mention someone"
                 rows={3}
                 className="w-full text-sm bg-transparent resize-none focus:outline-none"
                 style={{ color: "var(--fg)" }}
+                scopedUsers={memberMentionUsers}
               />
 
-              {/* Tag input */}
-              {postTags.length > 0 && (
+              {/* Tags — pick from the admin-defined list, never free-typed */}
+              {(group.groupThemes?.length ?? 0) > 0 && (
                 <div className="flex flex-wrap gap-1.5">
-                  {postTags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full"
-                      style={{
-                        background:
-                          "color-mix(in srgb, var(--primary) 12%, transparent)",
-                        color: "var(--primary)",
-                      }}
-                    >
-                      #{tag}
+                  {group.groupThemes.map((tag) => {
+                    const active = postTags.includes(tag);
+                    return (
                       <button
+                        key={tag}
                         onClick={() =>
-                          setPostTags((p) => p.filter((t) => t !== tag))
+                          setPostTags((p) =>
+                            p.includes(tag)
+                              ? p.filter((t) => t !== tag)
+                              : [...p, tag],
+                          )
                         }
-                        className="opacity-60 hover:opacity-100 leading-none"
+                        className="text-xs px-2.5 py-0.5 rounded-full font-medium transition-colors"
+                        style={
+                          active
+                            ? {
+                                background: "var(--primary)",
+                                color: "var(--primary-fg)",
+                              }
+                            : {
+                                background:
+                                  "color-mix(in srgb, var(--primary) 10%, transparent)",
+                                color: "var(--primary)",
+                              }
+                        }
                       >
-                        ×
+                        #{tag}
                       </button>
-                    </span>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -1020,31 +1352,16 @@ export default function GroupDetailPage() {
               <Icons.Image />
             </button>
 
-            {/* Tag input inline */}
-            <div className="flex-1 relative">
-              <input
-                value={postTagInput}
-                onChange={(e) => setPostTagInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (
-                    (e.key === "Enter" || e.key === ",") &&
-                    postTagInput.trim()
-                  ) {
-                    e.preventDefault();
-                    const val = postTagInput.trim().replace(/^#/, "");
-                    if (val && !postTags.includes(val))
-                      setPostTags((p) => [...p, val]);
-                    setPostTagInput("");
-                  }
-                }}
-                placeholder="Add tag + Enter"
-                className="w-full px-3 py-1.5 text-xs rounded-full focus:outline-none"
-                style={{
-                  background: "var(--bg-subtle)",
-                  border: "1px solid var(--border)",
-                  color: "var(--fg)",
-                }}
-              />
+            {/* Tag hint — tags are picked above, from the admin's list */}
+            <div className="flex-1">
+              {(group.groupThemes?.length ?? 0) === 0 && (
+                <span
+                  className="text-xs"
+                  style={{ color: "var(--fg-subtle)" }}
+                >
+                  No tags yet — an admin can add some in Settings.
+                </span>
+              )}
             </div>
 
             {/* Cancel */}
@@ -1079,22 +1396,65 @@ export default function GroupDetailPage() {
       )}
 
       {/* ── Posts ── */}
-      <p
-        className="text-xs font-medium uppercase tracking-wider mb-3"
-        style={{ color: "var(--fg-muted)" }}
-      >
-        Posts
-      </p>
-      {posts.length === 0 ? (
+      <div className="flex items-center justify-between mb-3">
+        <p
+          className="text-xs font-medium uppercase tracking-wider"
+          style={{ color: "var(--fg-muted)" }}
+        >
+          Posts
+        </p>
+      </div>
+
+      {(group.groupThemes?.length ?? 0) > 0 && (
+        <div className="flex gap-1.5 flex-wrap mb-3">
+          <button
+            onClick={() => setPostTagFilter("all")}
+            className="text-xs px-2.5 py-1 rounded-full font-medium transition-colors"
+            style={
+              postTagFilter === "all"
+                ? { background: "var(--primary)", color: "var(--primary-fg)" }
+                : {
+                    background: "var(--bg-subtle)",
+                    color: "var(--fg-muted)",
+                    border: "1px solid var(--border)",
+                  }
+            }
+          >
+            All
+          </button>
+          {group.groupThemes.map((tag) => (
+            <button
+              key={tag}
+              onClick={() => setPostTagFilter(tag)}
+              className="text-xs px-2.5 py-1 rounded-full font-medium transition-colors"
+              style={
+                postTagFilter === tag
+                  ? { background: "var(--primary)", color: "var(--primary-fg)" }
+                  : {
+                      background: "var(--bg-subtle)",
+                      color: "var(--fg-muted)",
+                      border: "1px solid var(--border)",
+                    }
+              }
+            >
+              #{tag}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {filteredPosts.length === 0 ? (
         <p
           className="text-sm text-center py-10"
           style={{ color: "var(--fg-muted)" }}
         >
-          No posts yet.{canPost ? " Be the first!" : ""}
+          {posts.length === 0
+            ? `No posts yet.${canPost ? " Be the first!" : ""}`
+            : "No posts with this tag."}
         </p>
       ) : (
         <div className="flex flex-col gap-4">
-          {posts.map((post) => (
+          {filteredPosts.map((post) => (
             <PostCard
               key={post.id}
               post={post}
@@ -1104,158 +1464,6 @@ export default function GroupDetailPage() {
             />
           ))}
         </div>
-      )}
-
-      {/* ── Settings modal ── */}
-      {showSettings && (
-        <Modal title="Group Settings" onClose={() => setShowSettings(false)}>
-          <div className="flex flex-col gap-5">
-            {/* Banner */}
-            <div>
-              <p
-                className="text-xs font-medium mb-2"
-                style={{ color: "var(--fg-muted)" }}
-              >
-                Banner Image
-              </p>
-              <div
-                className="h-28 rounded-xl relative overflow-hidden cursor-pointer group"
-                style={{
-                  background:
-                    "linear-gradient(135deg, color-mix(in srgb, var(--primary) 35%, transparent), color-mix(in srgb, var(--primary) 8%, transparent))",
-                  border: "1px solid var(--border)",
-                }}
-                onClick={() => sBannerRef.current?.click()}
-              >
-                {sBannerPreview && (
-                  <img
-                    src={sBannerPreview}
-                    alt=""
-                    className="absolute inset-0 w-full h-full object-cover"
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
-                  />
-                )}
-                <div
-                  className="absolute inset-0 flex flex-col items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                  style={{ background: "rgba(0,0,0,0.45)", color: "#fff" }}
-                >
-                  {sBannerUploading ? (
-                    <span className="text-xs">Uploading…</span>
-                  ) : (
-                    <>
-                      <Icons.Camera />
-                      <span className="text-xs font-medium">Change banner</span>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Icon */}
-            <div>
-              <p
-                className="text-xs font-medium mb-2"
-                style={{ color: "var(--fg-muted)" }}
-              >
-                Group Icon
-              </p>
-              <div className="flex items-center gap-3">
-                <div
-                  className="w-16 h-16 rounded-xl relative overflow-hidden cursor-pointer shrink-0 flex items-center justify-center font-bold text-lg group"
-                  style={{
-                    background:
-                      "color-mix(in srgb, var(--primary) 20%, var(--bg))",
-                    color: "var(--primary)",
-                    border: "1px solid var(--border)",
-                  }}
-                  onClick={() => sIconRef.current?.click()}
-                >
-                  <span>{group.groupName.slice(0, 2).toUpperCase()}</span>
-                  {sIconPreview && (
-                    <img
-                      src={sIconPreview}
-                      alt=""
-                      className="absolute inset-0 w-full h-full object-cover"
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                    />
-                  )}
-                  <div
-                    className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                    style={{ background: "rgba(0,0,0,0.5)", color: "#fff" }}
-                  >
-                    {sIconUploading ? (
-                      <span className="text-[10px]">…</span>
-                    ) : (
-                      <Icons.Camera />
-                    )}
-                  </div>
-                </div>
-                <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
-                  Click the icon to upload a new image. It will be saved to
-                  cloud storage.
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <label
-                className="text-xs font-medium block mb-1.5"
-                style={{ color: "var(--fg-muted)" }}
-              >
-                Group Name
-              </label>
-              <input
-                value={sName}
-                onChange={(e) => setSName(e.target.value)}
-                className="w-full px-3 py-2 text-sm rounded-xl focus:outline-none"
-                style={{
-                  background: "var(--bg-subtle)",
-                  border: "1px solid var(--border)",
-                  color: "var(--fg)",
-                }}
-              />
-            </div>
-            <div>
-              <label
-                className="text-xs font-medium block mb-1.5"
-                style={{ color: "var(--fg-muted)" }}
-              >
-                Description
-              </label>
-              <textarea
-                value={sDesc}
-                onChange={(e) => setSDesc(e.target.value)}
-                rows={3}
-                className="w-full px-3 py-2 text-sm rounded-xl resize-none focus:outline-none"
-                style={{
-                  background: "var(--bg-subtle)",
-                  border: "1px solid var(--border)",
-                  color: "var(--fg)",
-                }}
-              />
-            </div>
-
-            <button
-              onClick={handleSaveSettings}
-              disabled={sSaving || sBannerUploading || sIconUploading}
-              className="w-full py-2.5 text-sm font-medium rounded-xl transition-opacity disabled:opacity-40"
-              style={{
-                background: "var(--primary)",
-                color: "var(--primary-fg)",
-              }}
-            >
-              {sSaving
-                ? "Saving…"
-                : sBannerUploading || sIconUploading
-                  ? "Uploading image…"
-                  : "Save Settings"}
-            </button>
-          </div>
-        </Modal>
       )}
 
       {/* ── Delete confirm ── */}
@@ -1290,10 +1498,10 @@ export default function GroupDetailPage() {
       )}
 
       {/* ── Members modal ── */}
-      {showMembers && (
+      {showMembersModal && (
         <Modal
           title={`Members (${members.length})`}
-          onClose={() => setShowMembers(false)}
+          onClose={() => setShowMembersModal(false)}
         >
           {members.length === 0 ? (
             <div className="text-center py-8">
@@ -1301,15 +1509,34 @@ export default function GroupDetailPage() {
                 No members found.
               </p>
               <p className="text-xs mt-1" style={{ color: "var(--fg-subtle)" }}>
-                Members may still be loading or the API returned an unexpected
-                format.
+                Members may still be loading or the API returned an
+                unexpected format.
               </p>
             </div>
           ) : (
-            <div className="flex flex-col gap-0">
-              {members.map((m) => {
+            <>
+              <input
+                value={memberSearch}
+                onChange={(e) => setMemberSearch(e.target.value)}
+                placeholder="Search members…"
+                className="w-full px-3 py-2 text-sm rounded-xl mb-4 focus:outline-none"
+                style={{
+                  background: "var(--bg-subtle)",
+                  border: "1px solid var(--border)",
+                  color: "var(--fg)",
+                }}
+              />
+              {filteredMembers.length === 0 ? (
+                <p
+                  className="text-sm text-center py-6"
+                  style={{ color: "var(--fg-muted)" }}
+                >
+                  No matches.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-0">
+                  {filteredMembers.map((m) => {
                 const isMe = m.memberId === userId;
-                console.log("member", m);
                 return (
                   <div
                     key={m.memberId}
@@ -1360,6 +1587,25 @@ export default function GroupDetailPage() {
                       )}
                     </a>
                     {group.isAdmin && !isMe && (
+                      <select
+                        value={m.role ?? "MEMBER"}
+                        onChange={(e) =>
+                          handleRoleChange(m.memberId, e.target.value)
+                        }
+                        disabled={updatingRole === m.memberId}
+                        className="text-xs px-2 py-1 rounded-lg disabled:opacity-40 focus:outline-none"
+                        style={{
+                          background: "var(--bg-subtle)",
+                          color: "var(--fg)",
+                          border: "1px solid var(--border)",
+                        }}
+                      >
+                        <option value="MEMBER">Member</option>
+                        <option value="ADMIN">Admin</option>
+                        {/* <option value="MODERATOR">Moderator</option> */}
+                      </select>
+                    )}
+                    {group.isAdmin && !isMe && (
                       <button
                         onClick={() => handleKick(m.memberId)}
                         disabled={kicking === m.memberId}
@@ -1379,13 +1625,15 @@ export default function GroupDetailPage() {
                 );
               })}
             </div>
+              )}
+            </>
           )}
         </Modal>
       )}
 
       {/* ── Invite modal ── */}
-      {showInvite && (
-        <Modal title="Invite Friends" onClose={() => setShowInvite(false)}>
+      {showInviteModal && (
+        <Modal title="Invite Friends" onClose={() => setShowInviteModal(false)}>
           <input
             value={inviteSearch}
             onChange={(e) => setInviteSearch(e.target.value)}

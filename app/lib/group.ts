@@ -208,6 +208,31 @@ export async function kickMember(
   }
 }
 
+export async function updateMemberRole(
+  groupId: number,
+  memberId: string,
+  role: string,
+  token: any,
+) {
+  try {
+    const res = await fetch(`${PROXY}/group/${groupId}/member/${memberId}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ role }),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to update role (${res.status})`);
+    }
+    return res.json();
+  } catch (err) {
+    console.error("UPDATE MEMBER ROLE ERROR:", err);
+    throw err;
+  }
+}
+
 export async function inviteMember(
   groupId: number,
   userId: string,

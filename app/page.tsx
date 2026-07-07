@@ -3,14 +3,26 @@ import { useCallback, useState, useEffect } from "react";
 import { useAuth } from "@clerk/nextjs";
 import PostCard from "./components/PostCard";
 import RightSidebar from "./components/RightSidebar";
+import EditPostModal from "./components/EditPostModal";
 import Post from "@/app/types/post";
-import { getPosts } from "@/app/lib/post";
+import { getPosts, deletePost } from "@/app/lib/post";
 import Link from "next/link";
 
 export default function Home() {
   const [feed, setFeed] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
+  const [editingPost, setEditingPost] = useState<Post | null>(null);
   const { userId, getToken } = useAuth();
+
+  async function handleDeletePost(postId: number) {
+    try {
+      const token = await getToken();
+      await deletePost(postId, token);
+      setFeed((prev) => prev.filter((p) => p.id !== postId));
+    } catch (e) {
+      console.error(e);
+    }
+  }
 
   const fetchPosts = useCallback(async () => {
     try {
@@ -96,7 +108,15 @@ export default function Home() {
                 </Link>
               </div>
             ) : (
-              feed.map((post: Post) => <PostCard key={post.id} post={post} />)
+              feed.map((post: Post) => (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  showOwnerActions
+                  onEdit={setEditingPost}
+                  onDelete={handleDeletePost}
+                />
+              ))
             )}
           </div>
         </div>
@@ -104,6 +124,17 @@ export default function Home() {
       <div className="hidden lg:block">
         <RightSidebar />
       </div>
+      {editingPost && (
+        <EditPostModal
+          post={editingPost}
+          onClose={() => setEditingPost(null)}
+          onSaved={(updated) =>
+            setFeed((prev) =>
+              prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)),
+            )
+          }
+        />
+      )}
     </>
   );
 }
