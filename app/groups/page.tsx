@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import PageShell from "@/app/components/PageShell";
+import ImagePositionPicker from "@/app/components/ImagePositionPicker";
 import Group from "@/app/types/group";
 import { uploadImage } from "../util/storage";
 import {
@@ -75,6 +76,10 @@ export default function GroupsPage() {
 
   const groupImgInputRef = useRef<HTMLInputElement>(null);
   const bannerImgInputRef = useRef<HTMLInputElement>(null);
+  const [pendingImage, setPendingImage] = useState<{
+    file: File;
+    field: "groupImg" | "bannerImg";
+  } | null>(null);
 
   useEffect(() => {
     if (!userId) return;
@@ -217,9 +222,8 @@ export default function GroupsPage() {
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) {
-            handleImageFile(f, setGroupImg, setGroupImgPreview);
-          }
+          if (f) setPendingImage({ file: f, field: "groupImg" });
+          e.target.value = "";
         }}
       />
       <input
@@ -229,11 +233,32 @@ export default function GroupsPage() {
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) {
-            handleImageFile(f, setBannerImg, setBannerImgPreview);
-          }
+          if (f) setPendingImage({ file: f, field: "bannerImg" });
+          e.target.value = "";
         }}
       />
+
+      {pendingImage && (
+        <ImagePositionPicker
+          file={pendingImage.file}
+          aspectRatio={pendingImage.field === "groupImg" ? 1 : 3.5}
+          shape={pendingImage.field === "groupImg" ? "circle" : "rect"}
+          outputWidth={pendingImage.field === "groupImg" ? 400 : 1400}
+          outputHeight={pendingImage.field === "groupImg" ? 400 : 400}
+          title={
+            pendingImage.field === "groupImg"
+              ? "Reposition group photo"
+              : "Reposition banner"
+          }
+          onCancel={() => setPendingImage(null)}
+          onConfirm={(cropped) => {
+            const field = pendingImage.field;
+            if (field === "groupImg") handleImageFile(cropped, setGroupImg, setGroupImgPreview);
+            else handleImageFile(cropped, setBannerImg, setBannerImgPreview);
+            setPendingImage(null);
+          }}
+        />
+      )}
 
       {/* Create form */}
       {creating && (

@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useAuth, useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import PageShell from "@/app/components/PageShell";
+import ImagePositionPicker from "@/app/components/ImagePositionPicker";
 import PostCard from "@/app/components/PostCard";
 import Avatar from "@/app/components/Avatar";
 import MentionTextarea from "@/app/components/MentionTextarea";
@@ -22,6 +23,7 @@ import { getUsersFriends } from "@/app/lib/friend";
 import { mapMembersToMentionUsers } from "@/app/lib/mentionDirectory";
 import { postPost, deletePost, patchPost } from "@/app/lib/post";
 import { uploadImage } from "@/app/util/storage";
+import ImageAttachmentStrip from "@/app/components/ImageAttachmentStrip";
 import Group from "@/app/types/group";
 import Post from "@/app/types/post";
 import Friend from "@/app/types/friend";
@@ -245,12 +247,10 @@ export default function GroupDetailPage() {
   const [postTitle, setPostTitle] = useState("");
   const [postContent, setPostContent] = useState("");
   const [postImages, setPostImages] = useState<File[]>([]);
-  const [postImageUrls, setPostImageUrls] = useState<string[]>([]);
+  const [postExistingImages, setPostExistingImages] = useState<string[]>([]);
   const [postTags, setPostTags] = useState<string[]>([]);
   const [postSubmitting, setPostSubmitting] = useState(false);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
-  const [imageUploading, setImageUploading] = useState(false);
-  const composerImageRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
 
   // Invite
@@ -275,8 +275,13 @@ export default function GroupDetailPage() {
   const [sThemes, setSThemes] = useState<string[]>([]);
   const [sThemeInput, setSThemeInput] = useState("");
   const [sSaving, setSSaving] = useState(false);
+  const [sSaveError, setSSaveError] = useState<string | null>(null);
   const sBannerRef = useRef<HTMLInputElement>(null);
   const sIconRef = useRef<HTMLInputElement>(null);
+  const [pendingSettingsImage, setPendingSettingsImage] = useState<{
+    file: File;
+    field: "icon" | "banner";
+  } | null>(null);
   // Committed URLs (after upload)
   const [sBannerImg, setSBannerImg] = useState<File | null>(null);
   const [sIconImg, setSIconImg] = useState<File | null>(null);
@@ -384,11 +389,13 @@ export default function GroupDetailPage() {
     setSIconPreview(null);
     setSBannerImg(null);
     setSIconImg(null);
+    setSSaveError(null);
   }
 
   async function handleSaveSettings() {
     if (!group) return;
     setSSaving(true);
+    setSSaveError(null);
     try {
       const token = await getToken();
       const payload: any = {
@@ -397,32 +404,36 @@ export default function GroupDetailPage() {
         groupThemes: sThemes,
       };
       // Only send image URLs if we actually uploaded something
+      let uploadedImage: string | null = null;
+      let uploadedBanner: string | null = null;
       if (sIconImg) {
-        console.log(sIconImg);
-        const uploadedImage = await uploadImage({
-          file: sIconImg,
-          bucket: "pancit-canton-sns",
-          path: `group/${group.groupName}/group-image.jpg`,
-        });
-
-        if (!uploadedImage) throw new Error("Image Upload failed");
+        setSIconUploading(true);
+        try {
+          uploadedImage = await uploadImage({
+            file: sIconImg,
+            bucket: "pancit-canton-sns",
+            path: `group/${group.id}/group-image.jpg`,
+          });
+        } finally {
+          setSIconUploading(false);
+        }
         payload.groupImg = uploadedImage;
       }
       if (sBannerImg) {
-        console.log(sBannerImg);
-        const uploadedBanner = await uploadImage({
-          file: sBannerImg,
-          bucket: "pancit-canton-sns",
-          path: `group/${group.groupName}/banner.jpg`,
-        });
-
-        if (!uploadedBanner) throw new Error("Banner Upload failed");
+        setSBannerUploading(true);
+        try {
+          uploadedBanner = await uploadImage({
+            file: sBannerImg,
+            bucket: "pancit-canton-sns",
+            path: `group/${group.id}/banner.jpg`,
+          });
+        } finally {
+          setSBannerUploading(false);
+        }
         payload.bannerImg = uploadedBanner;
       }
 
-      console.log("PATCH GROUP PAYLOAD:", payload);
       const updated = await patchGroup(payload, group.id, token);
-      console.log("PATCH GROUP RESPONSE:", updated);
       setGroup((g) =>
         g
           ? {
@@ -431,14 +442,22 @@ export default function GroupDetailPage() {
               groupName: payload.groupName,
               description: payload.description,
               groupThemes: sThemes,
-              ...(sBannerImg ? { bannerImg: sBannerImg } : {}),
-              ...(sIconImg ? { groupImg: sIconImg } : {}),
+              // Use the uploaded URLs, not the raw File objects — a File
+              // was being written into state here before, which silently
+              // clobbered the correct URL that `updated` already had.
+              ...(uploadedBanner ? { bannerImg: uploadedBanner } : {}),
+              ...(uploadedImage ? { groupImg: uploadedImage } : {}),
             }
           : g,
       );
       setShowSettings(false);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      setSSaveError(
+        e?.message
+          ? `Couldn't save changes: ${e.message}`
+          : "Couldn't save changes. Please try again.",
+      );
     } finally {
       setSSaving(false);
     }
@@ -547,8 +566,9 @@ export default function GroupDetailPage() {
       setPostTitle(editing.title);
       setPostContent(editing.content ?? []);
 
-      // existing images are URLs
-      setPostImageUrls(editing.images ?? []);
+      // existing images are URLs — keep them separate from newly-picked
+      // files so a save that adds no new images doesn't wipe these out.
+      setPostExistingImages(editing.images ?? []);
       setPostImages([]);
 
       setPostTags(editing.tags ?? []);
@@ -557,6 +577,7 @@ export default function GroupDetailPage() {
       setPostTitle("");
       setPostContent("");
       setPostImages([]);
+      setPostExistingImages([]);
       setPostTags([]);
     }
 
@@ -564,11 +585,8 @@ export default function GroupDetailPage() {
     setTimeout(() => titleRef.current?.focus(), 80);
   }
 
-  async function handleComposerImageFile(file: File) {
-    setImageUploading(true);
-    const localUrl = URL.createObjectURL(file);
-    setPostImages((prev) => [...prev, file]);
-    setPostImageUrls((p) => [...p, localUrl]);
+  function handleComposerImageFiles(files: FileList) {
+    setPostImages((prev) => [...prev, ...Array.from(files)]);
   }
 
   async function handlePost() {
@@ -584,15 +602,16 @@ export default function GroupDetailPage() {
             const uploaded = await uploadImage({
               file: image,
               bucket: "pancit-canton-sns",
-              path: `group/${group.groupName}/post/${image.name}.jpg`,
+              path: `group/${group.id}/post/${editingPost?.id ?? "new"}-${Date.now()}-${i}.jpg`,
             });
-
-            if (!uploaded) throw new Error("Upload failed");
-
             return uploaded;
           }),
         );
       }
+
+      // Keep any pre-existing images the user didn't remove, plus whatever
+      // was newly uploaded this save.
+      const finalImages = [...postExistingImages, ...uploadedImageUrls];
 
       if (editingPost) {
         const updated = await patchPost(
@@ -600,7 +619,7 @@ export default function GroupDetailPage() {
             title: postTitle.trim(),
             content: postContent.trim(),
             tags: postTags,
-            images: uploadedImageUrls,
+            images: finalImages,
             authorId: userId,
           },
           editingPost.id,
@@ -615,7 +634,7 @@ export default function GroupDetailPage() {
             title: postTitle.trim(),
             content: postContent.trim(),
             tags: postTags,
-            images: uploadedImageUrls,
+            images: finalImages,
             status: "published",
             authorId: userId,
             groupId: group.id,
@@ -715,7 +734,7 @@ export default function GroupDetailPage() {
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) handleSettingsImageFile(f, setSBannerPreview, setSBannerImg);
+          if (f) setPendingSettingsImage({ file: f, field: "banner" });
           e.target.value = "";
         }}
       />
@@ -726,22 +745,32 @@ export default function GroupDetailPage() {
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) handleSettingsImageFile(f, setSIconPreview, setSIconImg);
-          e.target.value = "";
-        }}
-      />
-      <input
-        ref={composerImageRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) handleComposerImageFile(f);
+          if (f) setPendingSettingsImage({ file: f, field: "icon" });
           e.target.value = "";
         }}
       />
 
+      {pendingSettingsImage && (
+        <ImagePositionPicker
+          file={pendingSettingsImage.file}
+          aspectRatio={pendingSettingsImage.field === "icon" ? 1 : 3.5}
+          shape={pendingSettingsImage.field === "icon" ? "circle" : "rect"}
+          outputWidth={pendingSettingsImage.field === "icon" ? 400 : 1400}
+          outputHeight={pendingSettingsImage.field === "icon" ? 400 : 400}
+          title={
+            pendingSettingsImage.field === "icon"
+              ? "Reposition group photo"
+              : "Reposition banner"
+          }
+          onCancel={() => setPendingSettingsImage(null)}
+          onConfirm={(cropped) => {
+            const field = pendingSettingsImage.field;
+            if (field === "icon") handleSettingsImageFile(cropped, setSIconPreview, setSIconImg);
+            else handleSettingsImageFile(cropped, setSBannerPreview, setSBannerImg);
+            setPendingSettingsImage(null);
+          }}
+        />
+      )}
       {/* ── Group header ── */}
       <div
         className="rounded-2xl overflow-hidden mb-5"
@@ -871,6 +900,14 @@ export default function GroupDetailPage() {
               )}
               {group.isAdmin && showSettings && (
                 <div className="flex items-center gap-2">
+                  {sSaveError && (
+                    <span
+                      className="text-xs max-w-[220px]"
+                      style={{ color: "#ef4444" }}
+                    >
+                      {sSaveError}
+                    </span>
+                  )}
                   <button
                     onClick={() => setShowDeleteConfirm(true)}
                     className="flex items-center gap-1.5 text-xs px-2 py-1.5 rounded-lg"
@@ -1296,37 +1333,17 @@ export default function GroupDetailPage() {
               )}
 
               {/* Image previews */}
-              {postImages.length > 0 && (
-                <div
-                  className={`grid gap-1.5 rounded-xl overflow-hidden ${postImages.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}
-                >
-                  {postImages.map((url, i) => (
-                    <div key={i} className="relative group">
-                      <img
-                        src={URL.createObjectURL(url)}
-                        alt=""
-                        className="w-full h-40 object-cover"
-                        style={{ borderRadius: 8 }}
-                      />
-                      <button
-                        onClick={() =>
-                          setPostImages((p) => p.filter((_, j) => j !== i))
-                        }
-                        className="absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold opacity-0 group-hover:opacity-100 transition-opacity"
-                        style={{ background: "rgba(0,0,0,0.7)", color: "#fff" }}
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ))}
-                  {imageUploading && (
-                    <div
-                      className="h-40 rounded-lg animate-pulse"
-                      style={{ background: "var(--bg-subtle)" }}
-                    />
-                  )}
-                </div>
-              )}
+              <ImageAttachmentStrip
+                existing={postExistingImages}
+                onRemoveExisting={(i) =>
+                  setPostExistingImages((p) => p.filter((_, j) => j !== i))
+                }
+                newFiles={postImages}
+                onRemoveNew={(i) =>
+                  setPostImages((p) => p.filter((_, j) => j !== i))
+                }
+                onAddFiles={handleComposerImageFiles}
+              />
             </div>
           </div>
 
@@ -1335,23 +1352,6 @@ export default function GroupDetailPage() {
             className="flex items-center gap-2 px-4 py-3"
             style={{ borderTop: "1px solid var(--border)" }}
           >
-            {/* Image upload */}
-            <button
-              onClick={() => composerImageRef.current?.click()}
-              className="p-2 rounded-full transition-colors disabled:opacity-40"
-              style={{ color: "var(--primary)" }}
-              onMouseEnter={(e) =>
-                (e.currentTarget.style.background =
-                  "color-mix(in srgb, var(--primary) 10%, transparent)")
-              }
-              onMouseLeave={(e) =>
-                (e.currentTarget.style.background = "transparent")
-              }
-              title="Add image"
-            >
-              <Icons.Image />
-            </button>
-
             {/* Tag hint — tags are picked above, from the admin's list */}
             <div className="flex-1">
               {(group.groupThemes?.length ?? 0) === 0 && (

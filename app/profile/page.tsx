@@ -9,6 +9,7 @@ import { getUserMemberships } from "@/app/lib/group";
 import PostCard from "@/app/components/PostCard";
 import EditPostModal from "@/app/components/EditPostModal";
 import PageShell from "@/app/components/PageShell";
+import ImagePositionPicker from "@/app/components/ImagePositionPicker";
 import User from "@/app/types/user";
 import Post from "@/app/types/post";
 import Friend from "@/app/types/friend";
@@ -289,6 +290,12 @@ export default function ProfilePage() {
 
   const profileInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
+  // File picked from disk but not yet cropped/positioned — shown in the
+  // ImagePositionPicker modal before it becomes the actual preview.
+  const [pendingImage, setPendingImage] = useState<{
+    file: File;
+    field: "profileImg" | "bannerImg";
+  } | null>(null);
 
   useEffect(() => {
     if (!userId) return;
@@ -439,7 +446,7 @@ export default function ProfilePage() {
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) handleImageFile(f, setProfilePreview, "profileImg");
+          if (f) setPendingImage({ file: f, field: "profileImg" });
           e.target.value = "";
         }}
       />
@@ -450,10 +457,35 @@ export default function ProfilePage() {
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) handleImageFile(f, setBannerPreview, "bannerImg");
+          if (f) setPendingImage({ file: f, field: "bannerImg" });
           e.target.value = "";
         }}
       />
+
+      {pendingImage && (
+        <ImagePositionPicker
+          file={pendingImage.file}
+          aspectRatio={pendingImage.field === "profileImg" ? 1 : 3.5}
+          shape={pendingImage.field === "profileImg" ? "circle" : "rect"}
+          outputWidth={pendingImage.field === "profileImg" ? 400 : 1400}
+          outputHeight={pendingImage.field === "profileImg" ? 400 : 400}
+          title={
+            pendingImage.field === "profileImg"
+              ? "Reposition profile photo"
+              : "Reposition banner"
+          }
+          onCancel={() => setPendingImage(null)}
+          onConfirm={(cropped) => {
+            const field = pendingImage.field;
+            handleImageFile(
+              cropped,
+              field === "profileImg" ? setProfilePreview : setBannerPreview,
+              field,
+            );
+            setPendingImage(null);
+          }}
+        />
+      )}
 
       {/* ── Profile card ── */}
       <div

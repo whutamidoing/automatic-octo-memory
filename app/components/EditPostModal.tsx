@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
 import MentionTextarea from "@/app/components/MentionTextarea";
 import { patchPost } from "@/app/lib/post";
 import { getGroup, getGroupMembers } from "@/app/lib/group";
 import { mapMembersToMentionUsers } from "@/app/lib/mentionDirectory";
 import { uploadImage } from "@/app/util/storage";
+import ImageAttachmentStrip from "@/app/components/ImageAttachmentStrip";
 import Post from "@/app/types/post";
 
 function XIcon() {
@@ -21,24 +22,6 @@ function XIcon() {
     >
       <line x1="18" y1="6" x2="6" y2="18" />
       <line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  );
-}
-
-function ImageIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="w-5 h-5"
-    >
-      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-      <circle cx="8.5" cy="8.5" r="1.5" />
-      <polyline points="21 15 16 10 5 21" />
     </svg>
   );
 }
@@ -73,7 +56,7 @@ export default function EditPostModal({
   const [scopedUsers, setScopedUsers] = useState<any[]>([]);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // If this post lives in a group, pull that group's admin-curated tag list
   // so the user can only pick from existing tags — never create their own.
@@ -108,13 +91,14 @@ export default function EditPostModal({
     );
   }
 
-  function handleFile(file: File) {
-    setNewImages((prev) => [...prev, file]);
+  function handleFiles(files: FileList) {
+    setNewImages((prev) => [...prev, ...Array.from(files)]);
   }
 
   async function handleSave() {
     if (!title.trim() || !userId) return;
     setSaving(true);
+    setSaveError(null);
     try {
       const token = await getToken();
       let uploadedUrls: string[] = [];
@@ -125,9 +109,8 @@ export default function EditPostModal({
             const uploaded = await uploadImage({
               file: image,
               bucket: "pancit-canton-sns",
-              path: `post/${post.id}/${Date.now()}-${image.name}.jpg`,
+              path: `post/${post.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`,
             });
-            if (!uploaded) throw new Error("Upload failed");
             return uploaded;
           }),
         );
@@ -147,8 +130,9 @@ export default function EditPostModal({
       );
       onSaved({ ...post, ...updated });
       onClose();
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      setSaveError(e?.message ?? "Failed to save. Please try again.");
     } finally {
       setSaving(false);
       setUploading(false);
@@ -206,46 +190,16 @@ export default function EditPostModal({
           />
 
           {/* Images */}
-          {existingImages.length + newImages.length > 0 && (
-            <div className="grid grid-cols-2 gap-1.5">
-              {existingImages.map((url, i) => (
-                <div key={`e-${i}`} className="relative group">
-                  <img
-                    src={url}
-                    alt=""
-                    className="w-full h-32 object-cover rounded-lg"
-                  />
-                  <button
-                    onClick={() =>
-                      setExistingImages((p) => p.filter((_, j) => j !== i))
-                    }
-                    className="absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold opacity-0 group-hover:opacity-100 transition-opacity"
-                    style={{ background: "rgba(0,0,0,0.7)", color: "#fff" }}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-              {newImages.map((file, i) => (
-                <div key={`n-${i}`} className="relative group">
-                  <img
-                    src={URL.createObjectURL(file)}
-                    alt=""
-                    className="w-full h-32 object-cover rounded-lg"
-                  />
-                  <button
-                    onClick={() =>
-                      setNewImages((p) => p.filter((_, j) => j !== i))
-                    }
-                    className="absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold opacity-0 group-hover:opacity-100 transition-opacity"
-                    style={{ background: "rgba(0,0,0,0.7)", color: "#fff" }}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+          <ImageAttachmentStrip
+            existing={existingImages}
+            onRemoveExisting={(i) =>
+              setExistingImages((p) => p.filter((_, j) => j !== i))
+            }
+            newFiles={newImages}
+            onRemoveNew={(i) => setNewImages((p) => p.filter((_, j) => j !== i))}
+            onAddFiles={handleFiles}
+            uploading={uploading}
+          />
 
           {/* Tags — only ever a picker over the group's admin-defined tags */}
           {post.groupId != null && (
@@ -296,31 +250,13 @@ export default function EditPostModal({
           )}
         </div>
 
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) handleFile(f);
-            e.target.value = "";
-          }}
-        />
-
         <div
           className="flex items-center gap-2 px-5 py-3 shrink-0"
           style={{ borderTop: "1px solid var(--border)" }}
         >
-          <button
-            onClick={() => fileRef.current?.click()}
-            className="p-2 rounded-full"
-            style={{ color: "var(--primary)" }}
-            title="Add image"
-          >
-            <ImageIcon />
-          </button>
-          <div className="flex-1" />
+          <span className="text-xs flex-1" style={{ color: "#ef4444" }}>
+            {saveError}
+          </span>
           <button
             onClick={onClose}
             className="text-xs px-3 py-1.5 rounded-full font-medium"

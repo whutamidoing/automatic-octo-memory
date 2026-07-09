@@ -11,9 +11,6 @@ type DeleteImageProps = {
 };
 
 export const uploadImage = async ({ file, bucket, path }: UploadImageProps) => {
-  console.log("UPLOADING IMAGE");
-  console.log(file);
-
   const { data, error } = await supabase.storage
     .from(bucket)
     .upload(path, file, {
@@ -21,8 +18,12 @@ export const uploadImage = async ({ file, bucket, path }: UploadImageProps) => {
     });
 
   if (error) {
-    console.error(error);
-    return null;
+    // Surface the real Supabase error instead of swallowing it — callers
+    // used to only ever see a generic "Image Upload failed" because this
+    // returned null either way. Throwing lets the UI show the actual
+    // reason (bad/expired API key, bucket RLS rejection, bad path, etc).
+    console.error("uploadImage failed:", error);
+    throw new Error(error.message || "Image upload failed");
   }
 
   const { data: publicUrl } = supabase.storage.from(bucket).getPublicUrl(path);

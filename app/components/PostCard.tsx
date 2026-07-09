@@ -6,7 +6,7 @@ import Avatar from "./Avatar";
 import MentionText from "./MentionText";
 import { likePost } from "@/app/lib/post";
 import { getPostComments, postComment, patchComment, deleteComment, likeComment } from "@/app/lib/comment";
-import { loadGroupDirectory } from "@/app/lib/groupDirectory";
+import { loadGroupDirectory, getGroupName } from "@/app/lib/groupDirectory";
 import { getGroupMembers } from "@/app/lib/group";
 import { getUsersFriends } from "@/app/lib/friend";
 import { mapMembersToMentionUsers, mapFriendsToMentionUsers, MentionUser } from "@/app/lib/mentionDirectory";
@@ -927,8 +927,13 @@ function ImageGrid({
   }
 
   if (count === 2) {
+    // Weighted split instead of a plain 50/50 grid — one image leads, the
+    // other trails, so it reads as a pair rather than two grid cells.
     return (
-      <div className="grid grid-cols-2 gap-1 rounded-xl overflow-hidden h-72">
+      <div
+        className="grid gap-1 rounded-xl overflow-hidden h-72"
+        style={{ gridTemplateColumns: "3fr 2fr" }}
+      >
         {images.map((src, i) => (
           <img
             key={i}
@@ -943,9 +948,13 @@ function ImageGrid({
   }
 
   if (count === 3) {
-    // One large image on the left, two stacked on the right — no dead cell.
+    // One large image on the left, two stacked on the right, weighted
+    // wider on the left so it doesn't read as three equal grid cells.
     return (
-      <div className="grid grid-cols-2 grid-rows-2 gap-1 rounded-xl overflow-hidden h-80">
+      <div
+        className="grid grid-rows-2 gap-1 rounded-xl overflow-hidden h-80"
+        style={{ gridTemplateColumns: "3fr 2fr" }}
+      >
         <img
           src={images[0]}
           alt=""
@@ -968,34 +977,44 @@ function ImageGrid({
     );
   }
 
-  // 4 or more — 2x2 grid; anything beyond the 4th gets a "+N" overlay on the
-  // last visible tile instead of silently truncating.
-  const displayed = images.slice(0, 4);
+  // 4 or more — one hero image leads, the rest form a filmstrip below it so
+  // extra photos never get cropped into identical little squares. Anything
+  // beyond the 4th gets a "+N" overlay on the last visible tile.
+  const displayed = images.slice(1, 4);
   const remaining = count - 4;
   return (
-    <div className="grid grid-cols-2 grid-rows-2 gap-1 rounded-xl overflow-hidden h-80">
-      {displayed.map((src, i) => {
-        const showOverlay = i === 3 && remaining > 0;
-        return (
-          <div key={i} className="relative w-full h-full">
-            <img
-              src={src}
-              alt=""
-              onClick={() => onImageClick(i)}
-              className="w-full h-full object-cover cursor-pointer"
-            />
-            {showOverlay && (
-              <div
-                onClick={() => onImageClick(i)}
-                className="absolute inset-0 flex items-center justify-center text-xl font-semibold cursor-pointer"
-                style={{ background: "rgba(0,0,0,0.55)", color: "#fff" }}
-              >
-                +{remaining}
-              </div>
-            )}
-          </div>
-        );
-      })}
+    <div className="flex flex-col gap-1 rounded-xl overflow-hidden">
+      <img
+        src={images[0]}
+        alt=""
+        onClick={() => onImageClick(0)}
+        className="w-full h-56 object-cover cursor-pointer"
+      />
+      <div className="grid grid-cols-3 gap-1 h-24">
+        {displayed.map((src, i) => {
+          const actualIndex = i + 1;
+          const showOverlay = i === 2 && remaining > 0;
+          return (
+            <div key={actualIndex} className="relative w-full h-full">
+              <img
+                src={src}
+                alt=""
+                onClick={() => onImageClick(actualIndex)}
+                className="w-full h-full object-cover cursor-pointer"
+              />
+              {showOverlay && (
+                <div
+                  onClick={() => onImageClick(actualIndex)}
+                  className="absolute inset-0 flex items-center justify-center text-lg font-semibold cursor-pointer"
+                  style={{ background: "rgba(0,0,0,0.55)", color: "#fff" }}
+                >
+                  +{remaining}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -1213,7 +1232,11 @@ export default function PostCard({
     (async () => {
       const token = await getToken().catch(() => null);
       const map = await loadGroupDirectory(token);
-      if (!cancelled) setGroupName(map.get(post.groupId as number) ?? null);
+      let name = map.get(post.groupId as number) ?? null;
+      // Not in the bulk directory (private group, newly created, etc) —
+      // try a direct lookup before giving up and showing the raw id.
+      if (!name) name = await getGroupName(post.groupId as number, token);
+      if (!cancelled) setGroupName(name);
     })();
     return () => {
       cancelled = true;
