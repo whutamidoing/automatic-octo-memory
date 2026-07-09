@@ -15,6 +15,7 @@ export const uploadImage = async ({ file, bucket, path }: UploadImageProps) => {
     .from(bucket)
     .upload(path, file, {
       upsert: true,
+      cacheControl: "0",
     });
 
   if (error) {
