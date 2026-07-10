@@ -67,7 +67,7 @@ export function searchMentionUsers(
 // user on the platform.
 export function mapMembersToMentionUsers(raw: any[]): MentionUser[] {
   return (Array.isArray(raw) ? raw : [])
-    .map((m: any) => {
+    .map((m: any): MentionUser | null => {
       const id = m?.memberId ?? m?.id ?? m?.userId ?? m?.member?.id;
       const userName = m?.member?.userName ?? m?.userName;
       const profileImg = m?.member?.profileImg ?? m?.profileImg;
@@ -80,7 +80,7 @@ export function mapMembersToMentionUsers(raw: any[]): MentionUser[] {
 export function mapFriendsToMentionUsers(raw: any[]): MentionUser[] {
   return (Array.isArray(raw) ? raw : [])
     .filter((f: any) => !f?.status || f.status === "ACCEPTED")
-    .map((f: any) => {
+    .map((f: any): MentionUser | null => {
       const u = f?.otherUser;
       return u?.id && u?.userName
         ? { id: u.id, userName: u.userName, profileImg: u.profileImg }
