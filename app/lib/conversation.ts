@@ -55,6 +55,25 @@ export async function getUserConversations(id: string, token: any) {
   return res.json();
 }
 
+export async function getDirectConversation(otherUserId: string, token: any) {
+  const res = await fetch(
+    `${process.env.NEXT_PUBLIC_API_URL}/conversation/direct?otherUserId=${otherUserId}`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      res.status === 404 ? "Group not found" : "Failed to fetch group",
+    );
+  }
+  return res.json();
+}
+
 export async function createGroupConversation(
   request: {
     participants: string[];
@@ -85,7 +104,7 @@ export async function createGroupConversation(
 export async function getMessages(id: number, token: any) {
   try {
     const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/conversation/${id}/message?=${id}`,
+      `${process.env.NEXT_PUBLIC_API_URL}/conversation/${id}/message?conversationId=${id}`,
       {
         method: "GET",
         headers: {

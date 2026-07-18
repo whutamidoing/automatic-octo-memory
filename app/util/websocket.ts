@@ -46,6 +46,7 @@ export function sendMessage(
     receiverId,
   });
 
+  console.log(payload);
   if (socket?.readyState === WebSocket.OPEN) {
     socket.send(payload);
     return;

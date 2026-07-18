@@ -9,7 +9,11 @@ import {
   onConnectionStatusChange,
   sendMessage,
 } from "@/app/util/websocket";
-import { getMessages } from "@/app/lib/conversation";
+import {
+  getConversation,
+  getDirectConversation,
+  getMessages,
+} from "@/app/lib/conversation";
 import Message from "@/app/types/message";
 
 export default function Chatbox() {
@@ -19,6 +23,7 @@ export default function Chatbox() {
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState<string>("");
+  const [conversationId, setConversationId] = useState<number | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<
     "connected" | "disconnected" | "connecting"
   >("connecting");
@@ -44,6 +49,23 @@ export default function Chatbox() {
     }
   }
 
+  async function fetchConversation() {
+    try {
+      if (!userId || !participant) return;
+
+      const token = await getToken();
+
+      const conversation = await getDirectConversation(participant.id, token);
+
+      if (conversation) {
+        setConversationId(conversation.id);
+        fetchMessages(conversation.id);
+      }
+    } catch (e) {
+      console.log(e);
+    }
+  }
+
   useEffect(() => {
     fetchOtherUser(id);
   }, [id]);
@@ -57,6 +79,12 @@ export default function Chatbox() {
       setConnectionStatus(connected ? "connected" : "disconnected");
     });
   }, [userId]);
+
+  useEffect(() => {
+    if (!userId || !participant) return;
+
+    fetchConversation();
+  }, [userId, participant]);
 
   const handleSendMessage = async (e: React.FormEvent<HTMLFormElement>) => {
     try {
