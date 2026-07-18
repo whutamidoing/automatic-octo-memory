@@ -28,8 +28,7 @@ function connect(userId: string) {
 
   socket.addEventListener("message", (event) => {
     const data = JSON.parse(event.data);
-    console.log("SOCKET MESSAGE:", data);
-    console.log("LISTENERS:", messageListeners.length);
+
     messageListeners.forEach((listener) => {
       listener(data);
     });
@@ -86,8 +85,6 @@ function notify() {
 }
 
 export function onMessage(listener: (data: any) => void) {
-  console.log("onMessage() CALLED");
-
   messageListeners.push(listener);
 
   console.log("Listeners after adding:", messageListeners.length);

@@ -119,7 +119,7 @@ export default function ChatRoom() {
 
   return (
     <div className="flex flex-col min-h-screen items-center justify-center md:ml-60">
-      <div className="flex bg-subtle p-4 w-full items-center gap-4">
+      <div className="flex bg-subtle p-4 w-full items-center gap-4 fixed top-0 md:ml-60">
         {isLoaded ? (
           <>
             <img
@@ -136,27 +136,38 @@ export default function ChatRoom() {
           </div>
         )}
       </div>
-      <div className="bg-background flex-6 w-full h-full">
+      <div className="bg-background flex flex-col w-full h-full pt-24 pb-24 p-4 gap-4">
         {messages.map((message, index) => (
-          <div key={index}>
-            {message.sender.userName}: {message.content}
+          <div
+            key={index}
+            className={`${message.senderId === userId ? "items-end" : "items-start"} flex flex-col gap-2`}
+          >
+            <span className="text-xs text-muted">
+              {message.sender.userName}
+            </span>
+            <div className="px-4 py-2 rounded-full bg-primary">
+              {message.content}
+            </div>
+            <span className="text-xs text-muted">
+              {new Date(message.createdAt).toLocaleDateString("en-US")}
+            </span>
           </div>
         ))}
       </div>
-      <div className="flex bg-subtle p-4 w-full items-center gap-4">
+      <div className="flex bg-subtle p-4 w-full gap-4 fixed bottom-0 md:ml-60">
         <form onSubmit={handleSendMessage} className="">
           <div className="flex gap-3">
             <input
               type="text"
               value={newMessage}
               onChange={(e) => setNewMessage(e.target.value)}
-              className="flex-1 border-0 rounded-lg px-4 py-3 transition-all"
+              className="border rounded-full w-full border-fg px-4 py-2 transition-all"
               placeholder="Type your message..."
             />
             <button
               type="submit"
               disabled={connectionStatus !== "connected" && !newMessage}
-              className={`px-6 py-3 rounded-lg font-medium transition-all ${
+              className={`px-4 py-2 rounded-lg font-medium transition-all ${
                 connectionStatus === "connected" && newMessage
                   ? "text-fg hover:bg-primary"
                   : "text-gray-400 cursor-not-allowed"
