@@ -16,6 +16,7 @@ import {
   getMessages,
 } from "@/app/lib/conversation";
 import Message from "@/app/types/message";
+import Link from "next/link";
 
 export default function ChatRoom() {
   const router = useRouter();
@@ -172,7 +173,10 @@ export default function ChatRoom() {
 
   return (
     <div className="flex flex-col min-h-screen items-center md:ml-60">
-      <div className="flex bg-subtle p-4 w-full items-center gap-4 fixed top-0 md:ml-60">
+      <Link
+        href={`/user/${participant?.id}`}
+        className="flex bg-subtle p-4 w-full items-center gap-4 fixed top-0 md:ml-60"
+      >
         {isLoaded ? (
           <>
             <img
@@ -188,7 +192,7 @@ export default function ChatRoom() {
             <div className="w-24 h-4 rounded-full bg-gray-200"></div>
           </div>
         )}
-      </div>
+      </Link>
       <div className="bg-background flex flex-col w-full h-full pt-24 pb-24 p-4 gap-4">
         {messages.map((message, index) => (
           <div
@@ -198,8 +202,17 @@ export default function ChatRoom() {
             <span className="text-xs text-muted">
               {message.sender.userName}
             </span>
-            <div className="px-4 py-2 rounded-4xl bg-primary max-w-lg">
-              {message.content}
+            <div
+              className={`${message.senderId === userId ? "flex-row-reverse" : ""} flex gap-2 items-end`}
+            >
+              <img
+                className="w-8 h-8 object-cover rounded-full"
+                src={message.sender.profileImg ?? "/images/default.gif"}
+                alt=""
+              />
+              <div className="px-4 py-2 rounded-4xl bg-primary max-w-lg">
+                {message.content}
+              </div>
             </div>
             <span className="text-xs text-muted">
               {new Date(message.createdAt).toLocaleDateString("en-US")}
