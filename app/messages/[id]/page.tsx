@@ -68,7 +68,7 @@ export default function Chatbox() {
       if (connectionStatus === "connected" && userId && participant) {
         const token = await getToken();
         if (token) {
-          sendMessage(newMessage, participant.id, token);
+          sendMessage(newMessage, userId, participant.id);
           setNewMessage("");
         } else {
           throw new Error("Failed to get token");
