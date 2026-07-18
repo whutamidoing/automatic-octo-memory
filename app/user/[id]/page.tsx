@@ -20,6 +20,11 @@ import User from "@/app/types/user";
 import Post from "@/app/types/post";
 import Friend from "@/app/types/friend";
 import Group from "@/app/types/group";
+import Link from "next/link";
+import {
+  getDirectConversation,
+  getUserConversations,
+} from "@/app/lib/conversation";
 
 function safeImg(src: string | null | undefined): string | null {
   if (!src || src.trim() === "") return null;
@@ -40,6 +45,21 @@ export default function UserProfilePage() {
   const [friendRecordId, setFriendRecordId] = useState<number | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
+  const [existingConversation, setExistingConversation] = useState<any | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!profileUser) return;
+    (async () => {
+      try {
+        const conv = await getConversation(profileUser.id);
+        if (conv) setExistingConversation(conv);
+      } catch (e) {
+        console.error(e);
+      }
+    })();
+  }, [profileUser]);
 
   async function handleDeletePost(postId: number) {
     try {
@@ -118,6 +138,13 @@ export default function UserProfilePage() {
       }
     })();
   }, [id, userId]);
+
+  async function getConversation(id: string) {
+    const token = await getToken();
+    const conversation = await getDirectConversation(id, token);
+    if (!conversation) return null;
+    return conversation;
+  }
 
   async function handleAddFriend() {
     if (!profileUser || actionLoading) return;
@@ -345,6 +372,24 @@ export default function UserProfilePage() {
                   >
                     {actionLoading ? "…" : "Friends ✓"}
                   </button>
+                )}
+                {actionLoading ? (
+                  <div className="px-4 py-1.5 text-sm rounded-lg font-medium transition-opacity disabled:opacity-50" />
+                ) : (
+                  <Link
+                    href={
+                      existingConversation
+                        ? `/messages/${profileUser.id}?conversationId=${existingConversation.id}`
+                        : `/messages/${profileUser.id}`
+                    }
+                    className="px-4 py-1.5 text-sm rounded-lg font-medium transition-opacity disabled:opacity-50"
+                    style={{
+                      background: "var(--primary)",
+                      color: "var(--primary-fg)",
+                    }}
+                  >
+                    {actionLoading ? "…" : "Message"}
+                  </Link>
                 )}
               </div>
             )}

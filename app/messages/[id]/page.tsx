@@ -2,7 +2,7 @@
 import { getUser } from "@/app/lib/user";
 import User from "@/app/types/user";
 import { useAuth } from "@clerk/nextjs";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   connectChat,
@@ -16,9 +16,9 @@ import {
   getMessages,
 } from "@/app/lib/conversation";
 import Message from "@/app/types/message";
-import { measureMemory } from "vm";
 
 export default function ChatRoom() {
+  const router = useRouter();
   const { userId, getToken } = useAuth();
   const { id } = useParams<{ id: string }>();
   const [participant, setParticipant] = useState<User>();
@@ -29,6 +29,9 @@ export default function ChatRoom() {
   const [connectionStatus, setConnectionStatus] = useState<
     "connected" | "disconnected" | "connecting"
   >("connecting");
+  const [existingConversation, setExistingConversation] = useState<any | null>(
+    null,
+  );
 
   const searchParams = useSearchParams();
   const conversationIdParam = searchParams.get("conversationId");
@@ -36,8 +39,35 @@ export default function ChatRoom() {
     conversationIdParam != null ? Number(conversationIdParam) : null;
 
   useEffect(() => {
-    setConversationId(conversationIdValue);
-  }, [conversationIdValue]);
+    if (conversationIdValue) {
+      setConversationId(conversationIdValue);
+    } else if (existingConversation) {
+      setConversationId(existingConversation.id);
+
+      router.replace(
+        `/messages/${id}?conversationId=${existingConversation.id}`,
+      );
+    }
+  }, [conversationIdValue, existingConversation]);
+
+  useEffect(() => {
+    if (!id && !conversationIdValue) return;
+    (async () => {
+      try {
+        const conv = await getConversation(id);
+        if (conv) setExistingConversation(conv);
+      } catch (e) {
+        console.error(e);
+      }
+    })();
+  }, [id]);
+
+  async function getConversation(id: string) {
+    const token = await getToken();
+    const conversation = await getDirectConversation(id, token);
+    if (!conversation) return null;
+    return conversation;
+  }
 
   async function fetchOtherUser(id: string) {
     try {
@@ -74,10 +104,33 @@ export default function ChatRoom() {
     });
   }, [userId]);
 
+  const messagesRef = useState<HTMLDivElement | null>(null);
+  const setMessagesRef = (el: HTMLDivElement | null) => messagesRefSetter(el);
+  const [messagesRefEl, messagesRefSetter] = useState<HTMLDivElement | null>(
+    null,
+  );
+
   useEffect(() => {
     if (!conversationId) return;
     fetchMessages(conversationId);
   }, [conversationId]);
+
+  const scrollToBottom = () => {
+    try {
+      const el = messagesRefEl;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      } else {
+        window.scrollTo(0, document.body.scrollHeight);
+      }
+    } catch (e) {
+      console.warn(e);
+    }
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
 
   useEffect(() => {
     console.log("MESSAGE EFFECT RUNNING");
@@ -118,7 +171,7 @@ export default function ChatRoom() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen items-center justify-center md:ml-60">
+    <div className="flex flex-col min-h-screen items-center md:ml-60">
       <div className="flex bg-subtle p-4 w-full items-center gap-4 fixed top-0 md:ml-60">
         {isLoaded ? (
           <>
