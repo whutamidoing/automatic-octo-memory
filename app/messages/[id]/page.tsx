@@ -174,7 +174,7 @@ export default function ChatRoom() {
   return (
     <div className="flex flex-col min-h-screen items-center md:ml-60">
       <Link
-        href={`/user/${participant?.id}`}
+        href={`/user/${id}`}
         className="flex bg-subtle p-4 w-full items-center gap-4 fixed top-0 md:ml-60"
       >
         {isLoaded ? (
@@ -205,11 +205,13 @@ export default function ChatRoom() {
             <div
               className={`${message.senderId === userId ? "flex-row-reverse" : ""} flex gap-2 items-end`}
             >
-              <img
-                className="w-8 h-8 object-cover rounded-full"
-                src={message.sender.profileImg ?? "/images/default.gif"}
-                alt=""
-              />
+              <Link href={`/user/${message.senderId}`}>
+                <img
+                  className="w-8 h-8 object-cover rounded-full"
+                  src={message.sender.profileImg ?? "/images/default.gif"}
+                  alt=""
+                />
+              </Link>
               <div className="px-4 py-2 rounded-4xl bg-primary max-w-lg">
                 {message.content}
               </div>
