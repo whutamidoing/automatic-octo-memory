@@ -1,16 +1,39 @@
 "use client";
 import PageShell from "@/app/components/PageShell";
 import MessageCard from "@/app/components/MessageCard";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Friend from "../types/friend";
+import { getUsersFriends } from "../lib/friend";
+import { getToken, useAuth } from "@clerk/nextjs";
 
 type Tab = "friends" | "all";
 
 export default function MessagesPage() {
+  const [friends, setFriends] = useState<Friend[]>();
+  const [fetchActivity, setFetchActivity] = useState<boolean>(true);
   const [tab, setTab] = useState<Tab>("friends");
   const tabs: { key: Tab; label: string }[] = [
     { key: "all", label: "All" },
     { key: "friends", label: "Friends" },
   ];
+
+  async function fetchFriends() {
+    try {
+      const token = await getToken();
+      const friendData = await getUsersFriends(token);
+      if (!friendData) {
+        setFetchActivity(false);
+        throw new Error("getUsersFriends err");
+      }
+      setFriends(friendData);
+    } catch (e) {
+      console.log(e);
+    }
+  }
+
+  useEffect(() => {
+    fetchFriends();
+  }, []);
 
   return (
     <PageShell title="Messages">
@@ -33,14 +56,20 @@ export default function MessagesPage() {
         ))}
       </div>
 
-      <div
-        className="rounded-2xl flex flex-col items-center justify-center py-24 px-8 text-center"
-        style={{
-          background: "var(--bg-subtle)",
-          border: "1px solid var(--border)",
-        }}
-      >
-        <MessageCard />
+      <div className="flex flex-col items-center justify-center">
+        {friends
+          ? friends.map((friend) => (
+              <div key={friend.otherUser.id} className="w-full">
+                {MessageCard(
+                  friend.otherUser.id,
+                  friend.otherUser.userName,
+                  friend.otherUser.profileImg,
+                )}
+              </div>
+            ))
+          : fetchActivity
+            ? "..."
+            : "You have no friends"}
       </div>
     </PageShell>
   );
