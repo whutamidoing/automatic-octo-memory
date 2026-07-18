@@ -2,9 +2,14 @@ const api = process.env.NEXT_PUBLIC_API_WEBSOCKET;
 let socket: WebSocket;
 let reconnectDelay = 1000;
 let listeners: ((status: number) => void)[] = [];
+let messageListeners: ((data: any) => void)[] = [];
 
 function connect(userId: string) {
-  if (socket && socket.readyState === WebSocket.OPEN) {
+  if (
+    socket &&
+    (socket.readyState === WebSocket.OPEN ||
+      socket.readyState === WebSocket.CONNECTING)
+  ) {
     return;
   }
 
@@ -22,11 +27,16 @@ function connect(userId: string) {
   });
 
   socket.addEventListener("message", (event) => {
-    console.log(event.data);
+    const data = JSON.parse(event.data);
+    console.log("SOCKET MESSAGE:", data);
+    console.log("LISTENERS:", messageListeners.length);
+    messageListeners.forEach((listener) => {
+      listener(data);
+    });
   });
 
   socket.addEventListener("close", () => {
-    setTimeout(connect, reconnectDelay);
+    setTimeout(() => connect(userId), reconnectDelay);
     reconnectDelay = Math.min(reconnectDelay * 2, 30000);
     notify();
   });
@@ -73,4 +83,16 @@ export function onConnectionStatusChange(listener: (status: number) => void) {
 
 function notify() {
   listeners.forEach((l) => l(socket?.readyState ?? WebSocket.CLOSED));
+}
+
+export function onMessage(listener: (data: any) => void) {
+  console.log("onMessage() CALLED");
+
+  messageListeners.push(listener);
+
+  console.log("Listeners after adding:", messageListeners.length);
+
+  return () => {
+    messageListeners = messageListeners.filter((l) => l !== listener);
+  };
 }

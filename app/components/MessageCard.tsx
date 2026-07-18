@@ -4,10 +4,15 @@ export default function MessageCard(
   userId: string,
   userName: string,
   userImage: string,
+  conversationId: string | undefined,
 ) {
   return (
     <Link
-      href={`/messages/${userId}`}
+      href={
+        conversationId
+          ? `/messages/${userId}?conversationId=${conversationId}`
+          : `/messages/${userId}`
+      }
       className="flex items-center gap-4 p-4 rounded-2xl transition-all w-full"
       style={{
         background: "var(--bg)",

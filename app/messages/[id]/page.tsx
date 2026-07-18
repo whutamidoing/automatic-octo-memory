@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import {
   connectChat,
   onConnectionStatusChange,
+  onMessage,
   sendMessage,
 } from "@/app/util/websocket";
 import {
@@ -15,8 +16,9 @@ import {
   getMessages,
 } from "@/app/lib/conversation";
 import Message from "@/app/types/message";
+import { measureMemory } from "vm";
 
-export default function Chatbox() {
+export default function ChatRoom() {
   const { userId, getToken } = useAuth();
   const { id } = useParams<{ id: string }>();
   const [participant, setParticipant] = useState<User>();
@@ -27,6 +29,15 @@ export default function Chatbox() {
   const [connectionStatus, setConnectionStatus] = useState<
     "connected" | "disconnected" | "connecting"
   >("connecting");
+
+  const searchParams = useSearchParams();
+  const conversationIdParam = searchParams.get("conversationId");
+  const conversationIdValue =
+    conversationIdParam != null ? Number(conversationIdParam) : null;
+
+  useEffect(() => {
+    setConversationId(conversationIdValue);
+  }, [conversationIdValue]);
 
   async function fetchOtherUser(id: string) {
     try {
@@ -49,23 +60,6 @@ export default function Chatbox() {
     }
   }
 
-  async function fetchConversation() {
-    try {
-      if (!userId || !participant) return;
-
-      const token = await getToken();
-
-      const conversation = await getDirectConversation(participant.id, token);
-
-      if (conversation) {
-        setConversationId(conversation.id);
-        fetchMessages(conversation.id);
-      }
-    } catch (e) {
-      console.log(e);
-    }
-  }
-
   useEffect(() => {
     fetchOtherUser(id);
   }, [id]);
@@ -81,10 +75,26 @@ export default function Chatbox() {
   }, [userId]);
 
   useEffect(() => {
-    if (!userId || !participant) return;
+    if (!conversationId) return;
+    fetchMessages(conversationId);
+  }, [conversationId]);
 
-    fetchConversation();
-  }, [userId, participant]);
+  useEffect(() => {
+    console.log("MESSAGE EFFECT RUNNING");
+
+    const unsubscribe = onMessage((data) => {
+      console.log("MESSAGE CALLBACK:", data);
+
+      if (data.type !== "message") return;
+
+      const message = data.message;
+
+      setConversationId(message.conversationId);
+      setMessages((previous) => [...previous, message]);
+    });
+
+    return unsubscribe;
+  }, []);
 
   const handleSendMessage = async (e: React.FormEvent<HTMLFormElement>) => {
     try {
