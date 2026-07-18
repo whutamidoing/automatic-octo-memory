@@ -37,7 +37,7 @@ export default function MessagesPage() {
 
   useEffect(() => {
     fetchConversations();
-  }, []);
+  }, [userId]);
 
   return (
     <PageShell title="Messages">

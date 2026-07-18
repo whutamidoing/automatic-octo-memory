@@ -145,7 +145,7 @@ export default function ChatRoom() {
             <span className="text-xs text-muted">
               {message.sender.userName}
             </span>
-            <div className="px-4 py-2 rounded-full bg-primary">
+            <div className="px-4 py-2 rounded-4xl bg-primary max-w-lg">
               {message.content}
             </div>
             <span className="text-xs text-muted">
