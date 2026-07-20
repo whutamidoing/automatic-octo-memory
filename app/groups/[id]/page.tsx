@@ -7,6 +7,7 @@ import PageShell from "@/app/components/PageShell";
 import ImagePositionPicker from "@/app/components/ImagePositionPicker";
 import PostCard from "@/app/components/PostCard";
 import Avatar from "@/app/components/Avatar";
+import Switch from "@/app/components/Switch";
 import MentionTextarea from "@/app/components/MentionTextarea";
 import {
   getGroup,
@@ -146,6 +147,22 @@ const Icons = {
       <circle cx="12" cy="12" r="3" />
     </svg>
   ),
+  Mask: () => (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="w-4 h-4"
+    >
+      <path d="M2.5 8.5c2-2 4.5-2 6 0 .8 1 1.3 1 2 0 1.5-2 4-2 6 0" />
+      <path d="M2.5 8.5c0 5 2.5 9 5 9 1.5 0 2-1.5 2.5-3 .3-1 .7-1 1 0 .5 1.5 1 3 2.5 3 2.5 0 5-4 5-9" />
+      <circle cx="7" cy="11.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="17" cy="11.5" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  ),
 };
 
 type Member = { id: string; userName: string; profileImg: string };
@@ -249,6 +266,7 @@ export default function GroupDetailPage() {
   const [postImages, setPostImages] = useState<File[]>([]);
   const [postExistingImages, setPostExistingImages] = useState<string[]>([]);
   const [postTags, setPostTags] = useState<string[]>([]);
+  const [postAnonymous, setPostAnonymous] = useState(false);
   const [postSubmitting, setPostSubmitting] = useState(false);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -274,6 +292,7 @@ export default function GroupDetailPage() {
   const [sDesc, setSDesc] = useState("");
   const [sThemes, setSThemes] = useState<string[]>([]);
   const [sThemeInput, setSThemeInput] = useState("");
+  const [sAllowAnonymity, setSAllowAnonymity] = useState(false);
   const [sSaving, setSSaving] = useState(false);
   const [sSaveError, setSSaveError] = useState<string | null>(null);
   const sBannerRef = useRef<HTMLInputElement>(null);
@@ -366,6 +385,7 @@ export default function GroupDetailPage() {
     setSDesc(group.description ?? "");
     setSThemes(group.groupThemes ?? []);
     setSThemeInput("");
+    setSAllowAnonymity(!!group.allowAnonymity);
     setSBannerPreview(safeImg(group.bannerImg));
     setSIconPreview(safeImg(group.groupImg));
     setSBannerImg(null);
@@ -402,6 +422,7 @@ export default function GroupDetailPage() {
         groupName: sName.trim() || group.groupName,
         description: sDesc.trim(),
         groupThemes: sThemes,
+        allowAnonymity: sAllowAnonymity,
       };
       // Only send image URLs if we actually uploaded something
       let uploadedImage: string | null = null;
@@ -442,6 +463,7 @@ export default function GroupDetailPage() {
               groupName: payload.groupName,
               description: payload.description,
               groupThemes: sThemes,
+              allowAnonymity: sAllowAnonymity,
               // Use the uploaded URLs, not the raw File objects — a File
               // was being written into state here before, which silently
               // clobbered the correct URL that `updated` already had.
@@ -572,6 +594,7 @@ export default function GroupDetailPage() {
       setPostImages([]);
 
       setPostTags(editing.tags ?? []);
+      setPostAnonymous(!!editing.isAnonymous);
     } else {
       setEditingPost(null);
       setPostTitle("");
@@ -579,6 +602,7 @@ export default function GroupDetailPage() {
       setPostImages([]);
       setPostExistingImages([]);
       setPostTags([]);
+      setPostAnonymous(false);
     }
 
     setComposerOpen(true);
@@ -621,6 +645,7 @@ export default function GroupDetailPage() {
             tags: postTags,
             images: finalImages,
             authorId: userId,
+            ...(group.allowAnonymity ? { isAnonymous: postAnonymous } : {}),
           },
           editingPost.id,
           token,
@@ -638,11 +663,15 @@ export default function GroupDetailPage() {
             status: "published",
             authorId: userId,
             groupId: group.id,
+            ...(group.allowAnonymity ? { isAnonymous: postAnonymous } : {}),
           },
           token,
         );
         const withAuthor: Post = {
           ...created,
+          isAnonymous:
+            created?.isAnonymous ??
+            (group.allowAnonymity ? postAnonymous : false),
           author: created?.author ?? {
             userName: clerkUser?.username ?? "You",
             profileImg: clerkUser?.imageUrl ?? "",
@@ -1210,6 +1239,34 @@ export default function GroupDetailPage() {
                   }}
                 />
               </div>
+              <div
+                className="flex items-center justify-between gap-4 p-3 rounded-lg"
+                style={{
+                  background: "var(--bg)",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                <div>
+                  <p
+                    className="text-sm font-medium"
+                    style={{ color: "var(--fg)" }}
+                  >
+                    Allow anonymity
+                  </p>
+                  <p
+                    className="text-xs mt-0.5"
+                    style={{ color: "var(--fg-subtle)" }}
+                  >
+                    Lets members post without revealing their name — shown
+                    as "Guest" instead.
+                  </p>
+                </div>
+                <Switch
+                  checked={sAllowAnonymity}
+                  onChange={setSAllowAnonymity}
+                  label="Allow anonymity"
+                />
+              </div>
             </div>
           )}
         </div>
@@ -1272,19 +1329,48 @@ export default function GroupDetailPage() {
                 .toUpperCase()}
             </div>
             <div className="flex-1 min-w-0 flex flex-col gap-2">
-              {/* Title input */}
-              <input
-                ref={titleRef}
-                value={postTitle}
-                onChange={(e) => setPostTitle(e.target.value)}
-                placeholder="Title (required)"
-                className="w-full text-sm font-semibold bg-transparent focus:outline-none placeholder-opacity-50"
-                style={{
-                  color: "var(--fg)",
-                  borderBottom: "1px solid var(--border)",
-                  paddingBottom: 8,
-                }}
-              />
+              {/* Title input row — anonymity toggle sits top-right */}
+              <div className="flex items-start gap-2">
+                <input
+                  ref={titleRef}
+                  value={postTitle}
+                  onChange={(e) => setPostTitle(e.target.value)}
+                  placeholder="Title (required)"
+                  className="flex-1 min-w-0 text-sm font-semibold bg-transparent focus:outline-none placeholder-opacity-50"
+                  style={{
+                    color: "var(--fg)",
+                    borderBottom: "1px solid var(--border)",
+                    paddingBottom: 8,
+                  }}
+                />
+                {group.allowAnonymity && (
+                  <button
+                    type="button"
+                    onClick={() => setPostAnonymous((v) => !v)}
+                    title={
+                      postAnonymous
+                        ? "Posting anonymously — click to turn off"
+                        : "Post anonymously"
+                    }
+                    className="shrink-0 flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-full font-medium transition-colors"
+                    style={
+                      postAnonymous
+                        ? {
+                            background: "var(--primary)",
+                            color: "var(--primary-fg)",
+                          }
+                        : {
+                            background: "var(--bg-subtle)",
+                            color: "var(--fg-muted)",
+                            border: "1px solid var(--border)",
+                          }
+                    }
+                  >
+                    <Icons.Mask />
+                    {postAnonymous ? "Anonymous" : "Anonymous?"}
+                  </button>
+                )}
+              </div>
               {/* Content textarea */}
               <MentionTextarea
                 value={postContent}

@@ -7,6 +7,7 @@ import { getGroup, getGroupMembers } from "@/app/lib/group";
 import { mapMembersToMentionUsers } from "@/app/lib/mentionDirectory";
 import { uploadImage } from "@/app/util/storage";
 import ImageAttachmentStrip from "@/app/components/ImageAttachmentStrip";
+import Switch from "@/app/components/Switch";
 import Post from "@/app/types/post";
 
 function XIcon() {
@@ -54,6 +55,8 @@ export default function EditPostModal({
   const [tags, setTags] = useState<string[]>(post.tags ?? []);
   const [availableTags, setAvailableTags] = useState<string[] | null>(null);
   const [scopedUsers, setScopedUsers] = useState<any[]>([]);
+  const [allowAnonymity, setAllowAnonymity] = useState(false);
+  const [isAnonymous, setIsAnonymous] = useState(!!post.isAnonymous);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -74,6 +77,7 @@ export default function EditPostModal({
         setAvailableTags(
           Array.isArray(group?.groupThemes) ? group.groupThemes : [],
         );
+        setAllowAnonymity(!!group?.allowAnonymity);
         setScopedUsers(mapMembersToMentionUsers(members));
       } catch {
         if (!cancelled) setAvailableTags([]);
@@ -124,6 +128,7 @@ export default function EditPostModal({
           tags,
           images: [...existingImages, ...uploadedUrls],
           authorId: userId,
+          ...(allowAnonymity ? { isAnonymous } : {}),
         },
         post.id,
         token,
@@ -157,13 +162,27 @@ export default function EditPostModal({
           <h3 className="text-sm font-semibold" style={{ color: "var(--fg)" }}>
             Edit post
           </h3>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg"
-            style={{ color: "var(--fg-muted)" }}
-          >
-            <XIcon />
-          </button>
+          <div className="flex items-center gap-2">
+            {allowAnonymity && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs" style={{ color: "var(--fg-muted)" }}>
+                  Anonymous
+                </span>
+                <Switch
+                  checked={isAnonymous}
+                  onChange={setIsAnonymous}
+                  label="Post anonymously"
+                />
+              </div>
+            )}
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-lg"
+              style={{ color: "var(--fg-muted)" }}
+            >
+              <XIcon />
+            </button>
+          </div>
         </div>
 
         <div className="overflow-y-auto flex-1 px-5 py-4 flex flex-col gap-3">

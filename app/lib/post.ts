@@ -52,6 +52,7 @@ export async function postPost(
     authorId: string;
     groupId?: number;
     parentId?: number;
+    isAnonymous?: boolean;
   },
   token: any,
 ) {
@@ -85,6 +86,7 @@ export async function patchPost(
     images?: string[];
     status?: string;
     authorId: string;
+    isAnonymous?: boolean;
   },
   id: number,
   token: any,

@@ -11,6 +11,7 @@ export default interface Post {
   content: string;
   images: string[];
   tags: string[];
+  isAnonymous?: boolean;
   createdAt: Date;
   groupId: number | null;
   status: "published" | "draft" | "archived";

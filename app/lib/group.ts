@@ -8,6 +8,7 @@ export type PatchGroupRequest = {
   groupImg?: string;
   bannerImg?: string;
   groupThemes?: string[];
+  allowAnonymity?: boolean;
 };
 
 export async function getGroups(token: any) {
@@ -86,6 +87,7 @@ export async function patchGroup(
     groupImg?: string;
     bannerImg?: string;
     groupThemes?: string[];
+    allowAnonymity?: boolean;
   },
   id: number,
   token: any,

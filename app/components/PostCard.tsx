@@ -14,6 +14,7 @@ import MentionTextarea from "./MentionTextarea";
 import { useAuth } from "@clerk/nextjs";
 import { getUser } from "../lib/user";
 import User from "../types/user";
+import { getDisplayIdentity } from "@/app/lib/anonymity";
 
 function timeAgo(date: Date) {
   const seconds = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
@@ -1045,6 +1046,7 @@ function ImageLightbox({
   onCommentCountChange: (n: number) => void;
 }) {
   const [index, setIndex] = useState(initialIndex);
+  const identity = getDisplayIdentity(post as any);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -1150,13 +1152,13 @@ function ImageLightbox({
           <div className="p-4" style={{ borderBottom: "1px solid var(--border)" }}>
             <div className="flex items-center gap-2.5">
               <Avatar
-                userName={post.author.userName}
-                profileImg={post.author.profileImg}
+                userName={identity.userName}
+                profileImg={identity.profileImg}
                 size="sm"
               />
               <div>
                 <p className="text-sm font-semibold" style={{ color: "var(--fg)" }}>
-                  {post.author.userName}
+                  {identity.userName}
                 </p>
                 <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
                   {timeAgo(post.createdAt)}
@@ -1225,6 +1227,7 @@ export default function PostCard({
 
   const isOwner = userId && (post as any).authorId === userId;
   const canShowActions = showOwnerActions && isOwner;
+  const identity = getDisplayIdentity(post as any);
 
   useEffect(() => {
     if (!post.groupId) return;
@@ -1341,21 +1344,34 @@ export default function PostCard({
       >
         {/* Header */}
         <div className="flex items-start gap-3">
-          <a href={`/user/${(post as any).authorId}`}>
-            <Avatar
-              userName={post.author.userName}
-              profileImg={post.author.profileImg}
-            />
-          </a>
+          {identity.isAnonymous ? (
+            <Avatar userName={identity.userName} profileImg={identity.profileImg} />
+          ) : (
+            <a href={`/user/${(post as any).authorId}`}>
+              <Avatar
+                userName={identity.userName}
+                profileImg={identity.profileImg}
+              />
+            </a>
+          )}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <a
-                href={`/user/${(post as any).authorId}`}
-                className="text-sm font-semibold hover:underline"
-                style={{ color: "var(--fg)" }}
-              >
-                {post.author.userName}
-              </a>
+              {identity.isAnonymous ? (
+                <span
+                  className="text-sm font-semibold"
+                  style={{ color: "var(--fg)" }}
+                >
+                  {identity.userName}
+                </span>
+              ) : (
+                <a
+                  href={`/user/${(post as any).authorId}`}
+                  className="text-sm font-semibold hover:underline"
+                  style={{ color: "var(--fg)" }}
+                >
+                  {identity.userName}
+                </a>
+              )}
               {post.groupId && (
                 <>
                   <span

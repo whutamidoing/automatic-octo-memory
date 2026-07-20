@@ -5,6 +5,7 @@ export default interface Group {
   groupImg: string;
   bannerImg: string;
   groupThemes: string[];
+  allowAnonymity: boolean;
   populationCount: number;
   isFollowed: boolean;
   isAdmin: boolean;
