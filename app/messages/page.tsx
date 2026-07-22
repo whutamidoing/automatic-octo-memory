@@ -23,6 +23,7 @@ export default function MessagesPage() {
       }
       const token = await getToken();
       const conversationsData = await getUserConversations(userId, token);
+
       if (!conversationsData) {
         setLoading(false);
         throw new Error("getConversations err");
@@ -52,13 +53,11 @@ export default function MessagesPage() {
               />
             ))}
           </div>
-        ) : conversations ? (
+        ) : conversations.length > 0 ? (
           conversations.map((conversation: any) => {
             const otherUser = conversation.participants.find(
               (participant: any) => participant.participantId !== userId,
             );
-            console.log(otherUser);
-
             return (
               <div key={conversation.id} className="w-full">
                 {MessageCard(

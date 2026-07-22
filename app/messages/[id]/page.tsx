@@ -15,7 +15,7 @@ import {
   getDirectConversation,
   getMessages,
 } from "@/app/lib/conversation";
-import Message from "@/app/types/message";
+import { Message } from "@/app/types/conversation";
 import Link from "next/link";
 
 export default function ChatRoom() {
@@ -33,6 +33,7 @@ export default function ChatRoom() {
   const [existingConversation, setExistingConversation] = useState<any | null>(
     null,
   );
+  const [isAuthorized, setIsAuthorized] = useState<boolean>(false);
 
   const searchParams = useSearchParams();
   const conversationIdParam = searchParams.get("conversationId");
@@ -52,16 +53,33 @@ export default function ChatRoom() {
   }, [conversationIdValue, existingConversation]);
 
   useEffect(() => {
-    if (!id && !conversationIdValue) return;
+    if (!id && !conversationIdValue) {
+      console.log("Not a valid url");
+      return;
+    }
     (async () => {
       try {
         const conv = await getConversation(id);
+        if (!conv) {
+          console.log("No conversation or user not authorized");
+          return;
+        }
         if (conv) setExistingConversation(conv);
       } catch (e) {
         console.error(e);
       }
     })();
   }, [id]);
+  useEffect(() => {
+    if (!existingConversation) return;
+    if (
+      existingConversation.participants.find(
+        (user: any) => user.participantId === userId,
+      )
+    ) {
+      setIsAuthorized(true);
+    }
+  }, [existingConversation]);
 
   async function getConversation(id: string) {
     const token = await getToken();
@@ -134,11 +152,7 @@ export default function ChatRoom() {
   }, [messages]);
 
   useEffect(() => {
-    console.log("MESSAGE EFFECT RUNNING");
-
     const unsubscribe = onMessage((data) => {
-      console.log("MESSAGE CALLBACK:", data);
-
       if (data.type !== "message") return;
 
       const message = data.message;
@@ -171,27 +185,18 @@ export default function ChatRoom() {
     }
   };
 
-  return (
+  return (isLoaded && isAuthorized) || (!conversationIdValue && isLoaded) ? (
     <div className="flex flex-col min-h-screen items-center md:ml-60">
       <Link
         href={`/user/${id}`}
         className="flex bg-subtle p-4 w-full items-center gap-4 fixed top-0 md:ml-60"
       >
-        {isLoaded ? (
-          <>
-            <img
-              className="w-12 h-12 object-cover rounded-full border-primary border-2"
-              src={participant?.profileImg ?? "/images/default.gif"}
-              alt=""
-            />
-            <span className="font-medium">{participant?.userName}</span>
-          </>
-        ) : (
-          <div className="animate-pulse flex gap-4 items-center">
-            <div className="w-12 h-12 object-cover rounded-full bg-gray-200"></div>
-            <div className="w-24 h-4 rounded-full bg-gray-200"></div>
-          </div>
-        )}
+        <img
+          className="w-12 h-12 object-cover rounded-full border-primary border-2"
+          src={participant?.profileImg ?? "/images/default.gif"}
+          alt=""
+        />
+        <span className="font-medium">{participant?.userName}</span>
       </Link>
       <div className="bg-background flex flex-col w-full h-full pt-24 pb-24 p-4 gap-4">
         {messages.map((message, index) => (
@@ -246,6 +251,17 @@ export default function ChatRoom() {
           </div>
         </form>
       </div>
+    </div>
+  ) : !isLoaded ? (
+    <div className="flex flex-col min-h-screen items-center md:ml-60 animate-pulse">
+      <div className="flex bg-subtle p-4 w-full items-center gap-4 fixed top-0 md:ml-60">
+        <div className="w-12 h-12 object-cover rounded-full bg-muted" />
+        <div className="w-24 h-4 bg-muted rounded-full" />
+      </div>
+    </div>
+  ) : (
+    <div className="flex flex-col min-h-screen items-center justify-center md:ml-60">
+      <span>You are not authorized to view this content.</span>
     </div>
   );
 }
