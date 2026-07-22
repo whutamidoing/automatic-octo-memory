@@ -5,7 +5,10 @@ export async function getFriends(token: any) {
     method: "GET",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) throw new Error("Failed to fetch friends");
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Failed to fetch friends (${res.status})${body ? `: ${body}` : ""}`);
+  }
   return res.json();
 }
 
@@ -14,7 +17,10 @@ export async function getFriend(id: string, token: any) {
     method: "GET",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) throw new Error(res.status === 404 ? "Friend not found" : "Failed to fetch friend");
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Failed to fetch friend (${res.status})${body ? `: ${body}` : ""}`);
+  }
   return res.json();
 }
 
@@ -23,7 +29,10 @@ export async function getUsersFriends(token: any) {
     method: "GET",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) throw new Error(res.status === 404 ? "Friends not found" : "Failed to fetch friends");
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Failed to fetch friends (${res.status})${body ? `: ${body}` : ""}`);
+  }
   return res.json();
 }
 

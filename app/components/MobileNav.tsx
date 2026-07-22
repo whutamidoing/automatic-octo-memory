@@ -69,6 +69,7 @@ export default function MobileNav() {
   }, [open]);
 
   if (!userId) return null;
+  if (pathname?.startsWith("/messages")) return null;
 
   return (
     <>

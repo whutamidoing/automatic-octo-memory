@@ -6,20 +6,23 @@ const PROXY = "/api/proxy";
 // };
 
 export async function getConversations(token: any) {
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/conversation`, {
+  const res = await fetch(`${PROXY}/conversation`, {
     method: "GET",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
   });
-  if (!res.ok) throw new Error("Failed to fetch conversation");
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Failed to fetch conversations (${res.status})${body ? `: ${body}` : ""}`);
+  }
   return res.json();
 }
 
 export async function getConversation(id: string, token: any) {
   const res = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/conversation/${id}`,
+    `${PROXY}/conversation/${id}`,
     {
       method: "GET",
       headers: {
@@ -29,16 +32,15 @@ export async function getConversation(id: string, token: any) {
     },
   );
   if (!res.ok) {
-    throw new Error(
-      res.status === 404 ? "Group not found" : "Failed to fetch group",
-    );
+    const body = await res.text().catch(() => "");
+    throw new Error(`Failed to fetch conversation (${res.status})${body ? `: ${body}` : ""}`);
   }
   return res.json();
 }
 
 export async function getUserConversations(id: string, token: any) {
   const res = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/conversation?participantId=${id}`,
+    `${PROXY}/conversation?participantId=${id}`,
     {
       method: "GET",
       headers: {
@@ -48,16 +50,15 @@ export async function getUserConversations(id: string, token: any) {
     },
   );
   if (!res.ok) {
-    throw new Error(
-      res.status === 404 ? "Group not found" : "Failed to fetch memberships",
-    );
+    const body = await res.text().catch(() => "");
+    throw new Error(`Failed to fetch user conversations (${res.status})${body ? `: ${body}` : ""}`);
   }
   return res.json();
 }
 
 export async function getDirectConversation(otherUserId: string, token: any) {
   const res = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/conversation/direct?otherUserId=${otherUserId}`,
+    `${PROXY}/conversation/direct?otherUserId=${otherUserId}`,
     {
       method: "GET",
       headers: {
@@ -67,9 +68,8 @@ export async function getDirectConversation(otherUserId: string, token: any) {
     },
   );
   if (!res.ok) {
-    throw new Error(
-      res.status === 404 ? "Group not found" : "Failed to fetch group",
-    );
+    const body = await res.text().catch(() => "");
+    throw new Error(`Failed to fetch direct conversation (${res.status})${body ? `: ${body}` : ""}`);
   }
   return res.json();
 }
@@ -86,7 +86,7 @@ export async function createGroupConversation(
         "Must have more than 2 participants to create a group chat",
       );
     }
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/conversation`, {
+    const res = await fetch(`${PROXY}/conversation`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -104,7 +104,7 @@ export async function createGroupConversation(
 export async function getMessages(id: number, token: any) {
   try {
     const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/conversation/${id}/message?conversationId=${id}`,
+      `${PROXY}/conversation/${id}/message?conversationId=${id}`,
       {
         method: "GET",
         headers: {
@@ -127,7 +127,7 @@ export async function deleteMessage(
 ) {
   try {
     const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/conversation/${conversationId}/message/${messageId}`,
+      `${PROXY}/conversation/${conversationId}/message/${messageId}`,
       {
         method: "DELETE",
         headers: {
@@ -146,7 +146,7 @@ export async function deleteMessage(
 export async function getGroupChatMembers(id: string, token: any) {
   try {
     const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/group/${id}/member?groupId=${id}`,
+      `${PROXY}/group/${id}/member?groupId=${id}`,
       {
         method: "GET",
         headers: {
@@ -176,7 +176,7 @@ export async function kickChatMember(
 ) {
   try {
     const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/conversation/${conversationId}/participant/${memberId}`,
+      `${PROXY}/conversation/${conversationId}/participant/${memberId}`,
       {
         method: "DELETE",
         headers: {
@@ -199,7 +199,7 @@ export async function inviteChatMember(
 ) {
   try {
     const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL}/conversation/${conversationId}/member`,
+      `${PROXY}/conversation/${conversationId}/member`,
       {
         method: "POST",
         headers: {

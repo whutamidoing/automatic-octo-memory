@@ -93,6 +93,7 @@ export default function NavBar() {
   const { isDark, toggle } = useThemeToggle();
 
   if (!userId) return null;
+  if (pathname?.startsWith("/messages")) return null;
 
   return (
     <aside
