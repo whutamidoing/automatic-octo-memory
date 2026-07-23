@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
-import { getMessages } from "./conversation";
+import {
+  getConversation,
+  getMessages,
+  getUserConversations,
+} from "./conversation";
 import { markConversationRead } from "./chatPrefs";
 import {
   connectChat,
@@ -10,7 +14,7 @@ import {
   onMessage,
   sendMessage as sendWsMessage,
 } from "@/app/util/websocket";
-import { Message } from "@/app/types/conversation";
+import Conversation, { Message } from "@/app/types/conversation";
 
 // Owns loading + real-time updates for one open thread. `conversationId`
 // can be undefined (no conversation exists yet — e.g. first message to a
@@ -26,18 +30,74 @@ export function useMessages(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
   const mountedRef = useRef(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function verifyConversation() {
+      if (!conversationId || !userId) {
+        setAuthLoading(false);
+        return;
+      }
+
+      try {
+        const token = await getToken();
+        const existingConversation = await getConversation(
+          Number(conversationId),
+          token,
+        );
+
+        if (!existingConversation) {
+          if (!cancelled) {
+            setAuthLoading(false);
+            setError("401");
+          }
+
+          console.log("No existing convo");
+          return;
+        }
+
+        const isParticipant = existingConversation.participants.some(
+          (user: any) => user.participantId === userId,
+        );
+
+        if (!cancelled) {
+          if (!isParticipant) {
+            setError("401");
+          }
+
+          setAuthLoading(false);
+        }
+      } catch (e) {
+        console.error(e);
+        if (!cancelled) setError("404");
+      }
+    }
+
+    verifyConversation();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId, userId, getToken]);
 
   // Open (or reuse) the websocket connection as soon as we know who we are.
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || error === "401") return;
     connectChat(userId);
     onConnectionStatusChange((status: number) => {
       setConnected(status === WebSocket.OPEN);
     });
-  }, [userId]);
+  }, [userId, error]);
 
   const load = useCallback(async () => {
+    if (error === "401") {
+      setMessages([]);
+      setLoading(false);
+      return;
+    }
     if (!conversationId) {
       setMessages([]);
       setLoading(false);
@@ -56,7 +116,7 @@ export function useMessages(
     } finally {
       if (mountedRef.current) setLoading(false);
     }
-  }, [conversationId, userId]);
+  }, [conversationId, userId, error]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -74,7 +134,8 @@ export function useMessages(
 
       // Belongs to a thread we haven't opened — ignore.
       const belongsHere =
-        (conversationId && String((message as any).conversationId) === String(conversationId)) ||
+        (conversationId &&
+          String((message as any).conversationId) === String(conversationId)) ||
         (!conversationId &&
           otherUserId &&
           (message.senderId === otherUserId || message.senderId === userId));
@@ -93,15 +154,17 @@ export function useMessages(
       }
     });
     return unsubscribe;
-  }, [conversationId, otherUserId, userId, onConversationResolved]);
+  }, [conversationId, otherUserId, userId, onConversationResolved, error]);
 
   const send = useCallback(
     (content: string) => {
-      if (!userId || !otherUserId || !content.trim()) return;
+      if (error === "401" || !userId || !otherUserId || !content.trim()) {
+        return;
+      }
       sendWsMessage(content, userId, otherUserId);
     },
     [userId, otherUserId],
   );
 
-  return { messages, loading, error, setError, connected, send };
+  return { messages, loading, error, setError, connected, send, authLoading };
 }

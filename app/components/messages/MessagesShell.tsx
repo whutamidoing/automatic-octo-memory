@@ -15,11 +15,18 @@ export default function MessagesShell({
   initialConversationId?: string;
 }) {
   const { getToken } = useAuth();
-  const { conversations, loading: loadingList, error: conversationsError, refresh } = useConversations();
+  const {
+    conversations,
+    loading: loadingList,
+    error: conversationsError,
+    refresh,
+  } = useConversations();
 
-  const [otherUser, setOtherUser] = useState<
-    { id: string; userName: string; profileImg?: string } | null
-  >(null);
+  const [otherUser, setOtherUser] = useState<{
+    id: string;
+    userName: string;
+    profileImg?: string;
+  } | null>(null);
   const [conversationId, setConversationId] = useState<string | undefined>(
     initialConversationId,
   );
@@ -37,7 +44,11 @@ export default function MessagesShell({
       // Prefer info already present in the list — instant, no flash of "Unknown".
       const known = conversations.find((c) => c.otherUserId === id);
       if (known) {
-        setOtherUser({ id: known.otherUserId, userName: known.userName, profileImg: known.profileImg });
+        setOtherUser({
+          id: known.otherUserId,
+          userName: known.userName,
+          profileImg: known.profileImg,
+        });
         if (!initialConversationId && known.conversationId) {
           setConversationId(String(known.conversationId));
         }
@@ -46,7 +57,11 @@ export default function MessagesShell({
         const token = await getToken();
         const profile = await getUser(id, token);
         if (!cancelled && profile) {
-          setOtherUser({ id: profile.id, userName: profile.userName, profileImg: profile.profileImg });
+          setOtherUser({
+            id: profile.id,
+            userName: profile.userName,
+            profileImg: profile.profileImg,
+          });
         }
       } catch (e) {
         console.error(e);
@@ -79,7 +94,9 @@ export default function MessagesShell({
           className="w-full sm:w-[320px] flex-shrink-0"
           style={{ borderRight: "1px solid var(--border)" }}
         >
-          <div className={`h-full ${activeOtherUserId ? "hidden sm:block" : ""}`}>
+          <div
+            className={`h-full ${activeOtherUserId ? "hidden sm:block" : ""}`}
+          >
             <ConversationList
               conversations={conversations}
               loading={loadingList}

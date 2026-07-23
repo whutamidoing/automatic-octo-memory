@@ -5,10 +5,14 @@ import Link from "next/link";
 import { useAuth } from "@clerk/nextjs";
 import Avatar from "@/app/components/Avatar";
 import { useMessages } from "@/app/lib/useMessages";
+import { useRouter } from "next/router";
 
 function formatTime(iso: string | Date) {
   try {
-    return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return new Date(iso).toLocaleTimeString([], {
+      hour: "numeric",
+      minute: "2-digit",
+    });
   } catch {
     return "";
   }
@@ -35,11 +39,8 @@ export default function ChatPanel({
   onConversationResolved?: (conversationId: string) => void;
 }) {
   const { userId } = useAuth();
-  const { messages, loading, error, connected, send } = useMessages(
-    conversationId,
-    otherUser?.id,
-    onConversationResolved,
-  );
+  const { messages, loading, error, connected, send, authLoading } =
+    useMessages(conversationId, otherUser?.id, onConversationResolved);
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -54,7 +55,19 @@ export default function ChatPanel({
     setDraft("");
   }
 
-  if (!otherUser) {
+  if (authLoading) {
+    return null;
+  }
+
+  if (error === "401") {
+    return (
+      <div className="flex flex-col w-full min-h-screen items-center justify-center">
+        <span>You are not authorized to view this content.</span>
+      </div>
+    );
+  }
+
+  if (!otherUser || error === "404") {
     return (
       <div
         className="flex-1 flex flex-col items-center justify-center gap-2 h-full"
@@ -64,7 +77,13 @@ export default function ChatPanel({
           className="w-16 h-16 rounded-full flex items-center justify-center"
           style={{ background: "var(--bg-subtle)" }}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="w-7 h-7">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.5}
+            className="w-7 h-7"
+          >
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -91,13 +110,33 @@ export default function ChatPanel({
             className="sm:hidden w-8 h-8 -ml-1 rounded-full flex items-center justify-center flex-shrink-0"
             style={{ color: "var(--fg)" }}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="w-5 h-5">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              className="w-5 h-5"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M15.75 19.5 8.25 12l7.5-7.5"
+              />
             </svg>
           </Link>
-          <Link href={`/user/${otherUser.id}`} className="flex items-center gap-3 min-w-0">
-            <Avatar userName={otherUser.userName} profileImg={otherUser.profileImg} size="md" />
-            <p className="text-sm font-semibold truncate" style={{ color: "var(--fg)" }}>
+          <Link
+            href={`/user/${otherUser.id}`}
+            className="flex items-center gap-3 min-w-0"
+          >
+            <Avatar
+              userName={otherUser.userName}
+              profileImg={otherUser.profileImg}
+              size="md"
+            />
+            <p
+              className="text-sm font-semibold truncate"
+              style={{ color: "var(--fg)" }}
+            >
               {otherUser.userName}
             </p>
           </Link>
@@ -105,7 +144,10 @@ export default function ChatPanel({
         {!connected && (
           <span
             className="text-[11px] px-2 py-0.5 rounded-full flex-shrink-0 font-medium"
-            style={{ background: "var(--bg-subtle)", color: "var(--fg-subtle)" }}
+            style={{
+              background: "var(--bg-subtle)",
+              color: "var(--fg-subtle)",
+            }}
           >
             Connecting…
           </span>
@@ -130,7 +172,11 @@ export default function ChatPanel({
           </div>
         ) : messages.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center gap-3">
-            <Avatar userName={otherUser.userName} profileImg={otherUser.profileImg} size="lg" />
+            <Avatar
+              userName={otherUser.userName}
+              profileImg={otherUser.profileImg}
+              size="lg"
+            />
             <p className="text-sm font-medium" style={{ color: "var(--fg)" }}>
               {otherUser.userName}
             </p>
@@ -143,8 +189,11 @@ export default function ChatPanel({
             const mine = m.senderId === userId;
             const prev = messages[i - 1];
             const showDivider =
-              !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString();
-            const grouped = prev && prev.senderId === m.senderId && !showDivider;
+              !prev ||
+              new Date(prev.createdAt).toDateString() !==
+                new Date(m.createdAt).toDateString();
+            const grouped =
+              prev && prev.senderId === m.senderId && !showDivider;
 
             return (
               <div key={m.id}>
@@ -152,7 +201,10 @@ export default function ChatPanel({
                   <div className="flex justify-center my-3">
                     <span
                       className="text-[11px] px-2.5 py-0.5 rounded-full font-medium"
-                      style={{ background: "var(--bg-subtle)", color: "var(--fg-subtle)" }}
+                      style={{
+                        background: "var(--bg-subtle)",
+                        color: "var(--fg-subtle)",
+                      }}
                     >
                       {dayLabel(m.createdAt)}
                     </span>
@@ -162,7 +214,11 @@ export default function ChatPanel({
                   className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"} ${grouped ? "mt-0.5" : "mt-2.5"}`}
                 >
                   {!mine && !grouped && (
-                    <Avatar userName={otherUser.userName} profileImg={otherUser.profileImg} size="sm" />
+                    <Avatar
+                      userName={otherUser.userName}
+                      profileImg={otherUser.profileImg}
+                      size="sm"
+                    />
                   )}
                   {!mine && grouped && <div className="w-7" />}
                   <div
@@ -205,13 +261,32 @@ export default function ChatPanel({
           type="button"
           className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 transition-colors"
           style={{ color: "var(--primary)" }}
-          onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.background = "var(--bg-subtle)")}
-          onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.background = "transparent")}
+          onMouseEnter={(e) =>
+            ((e.currentTarget as HTMLElement).style.background =
+              "var(--bg-subtle)")
+          }
+          onMouseLeave={(e) =>
+            ((e.currentTarget as HTMLElement).style.background = "transparent")
+          }
           aria-label="Add image"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="w-5 h-5">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909M3 21h18a1.5 1.5 0 0 0 1.5-1.5V4.5A1.5 1.5 0 0 0 21 3H3a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 3 21Z" />
-            <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 8.25h.008v.008H8.25V8.25Z" />
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            className="w-5 h-5"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M2.25 15.75l5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909M3 21h18a1.5 1.5 0 0 0 1.5-1.5V4.5A1.5 1.5 0 0 0 21 3H3a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 3 21Z"
+            />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M8.25 8.25h.008v.008H8.25V8.25Z"
+            />
           </svg>
         </button>
 
@@ -242,7 +317,11 @@ export default function ChatPanel({
           style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
           aria-label="Send"
         >
-          <svg viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4 translate-x-[-1px]">
+          <svg
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            className="w-4 h-4 translate-x-[-1px]"
+          >
             <path d="M3.478 2.404a.75.75 0 0 0-.926.941l2.432 7.905H13.5a.75.75 0 0 1 0 1.5H4.984l-2.432 7.905a.75.75 0 0 0 .926.94 60.519 60.519 0 0 0 18.445-8.986.75.75 0 0 0 0-1.218A60.517 60.517 0 0 0 3.478 2.404Z" />
           </svg>
         </button>
