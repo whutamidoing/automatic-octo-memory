@@ -37,7 +37,10 @@ export function useMessages(
     let cancelled = false;
 
     async function verifyConversation() {
-      if (!conversationId || !userId) {
+      if (!userId) {
+        return;
+      }
+      if (!conversationId) {
         setAuthLoading(false);
         return;
       }
